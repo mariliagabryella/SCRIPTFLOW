@@ -1,6 +1,6 @@
 const express = require("express");
 const multer = require("multer");
-const { Client } = require("ssh2");
+const { exec } = require("child_process"); // Mudámos de ssh2 para child_process
 const fs = require("fs-extra");
 const cors = require("cors");
 const path = require("path");
@@ -10,62 +10,71 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const upload = multer({
-  dest: "uploads/",
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
-});
+// Garante que as pastas necessárias existem
+fs.ensureDirSync(path.join(__dirname, "uploads"));
+fs.ensureDirSync(path.join(__dirname, "scripts"));
+fs.ensureDirSync(path.join(__dirname, "config"));
 
 const BUTTONS_PATH = path.join(__dirname, "config/buttons.json");
-// --- Helper SSH ---
-const executeInVM = (scriptName, inputFile) => {
+
+// Inicializa o JSON se não existir
+if (!fs.existsSync(BUTTONS_PATH)) {
+  fs.writeJsonSync(BUTTONS_PATH, []);
+}
+
+const upload = multer({
+  dest: "uploads/",
+  limits: { fileSize: 10 * 1024 * 1024 }, 
+});
+
+// --- Execução Local com Logs de Consola ---
+const executeLocalScript = (scriptName, inputFile) => {
   return new Promise((resolve, reject) => {
-    const conn = new Client();
-    conn
-      .on("ready", () => {
-        // 1. Enviar ficheiro via SFTP
-        conn.sftp((err, sftp) => {
-          if (err) return reject(err);
+    const inputPath = path.resolve(inputFile.path);
+    const outputFilename = `out_${inputFile.filename}`;
+    const outputPath = path.resolve(__dirname, "uploads", outputFilename);
+    const scriptPath = path.resolve(__dirname, "scripts", scriptName);
 
-          const remoteInput = `/tmp/${inputFile.filename}`;
-          const remoteOutput = `/tmp/out_${inputFile.filename}`;
+    const command = `bash "${scriptPath}" "${inputPath}" "${outputPath}"`;
 
-          sftp.fastPut(inputFile.path, remoteInput, (err) => {
-            if (err) return reject(err);
-
-            // 2. Executar Script (Passando o input e definindo o output)
-            // Segurança: scriptName é validado antes
-            const cmd = `bash /opt/scripts/${scriptName} ${remoteInput} ${remoteOutput}`;
-
-            conn.exec(cmd, (err, stream) => {
-              if (err) return reject(err);
-
-              stream
-                .on("close", () => {
-                  // 3. Trazer resultado de volta
-                  sftp.fastGet(
-                    remoteOutput,
-                    `./uploads/processed_${inputFile.filename}`,
-                    (err) => {
-                      conn.end();
-                      if (err) reject(err);
-                      else resolve(`processed_${inputFile.filename}`);
-                    },
-                  );
-                })
-                .stderr.on("data", (data) => console.error("STDERR: " + data));
-            });
-          });
-        });
-      })
-      .connect({
-        host: process.env.VM_HOST,
-        port: 22,
-        username: process.env.VM_USER,
-        privateKey: fs.readFileSync(process.env.SSH_KEY_PATH),
-      });
+    // Agora capturamos stdout e stderr
+    exec(command, (error, stdout, stderr) => {
+      const logs = `> CONSOLA SCRIPTFLOW\n\nSTDOUT:\n${stdout}\n\nSTDERR:\n${stderr}`;
+      
+      if (error) {
+        return reject({ error, logs });
+      }
+      resolve({ outputFilename, logs });
+    });
   });
 };
 
+// --- Rota de Processamento Atualizada ---
+app.post("/api/process/:buttonId", upload.single("file"), async (req, res) => {
+  try {
+    const buttons = await fs.readJson(BUTTONS_PATH);
+    const button = buttons.find((b) => b.id === req.params.buttonId);
+
+    if (!button) return res.status(404).send("Comando não encontrado.");
+
+    // Executamos e recebemos o ficheiro + os logs
+    const result = await executeLocalScript(button.script, req.file);
+
+    await fs.remove(req.file.path);
+
+    // Enviamos TUDO para o frontend
+    res.json({ 
+      downloadUrl: `/api/download/${result.outputFilename}`,
+      consoleLogs: result.logs 
+    });
+  } catch (err) {
+    // Mesmo que dê erro, enviamos os logs para o utilizador ver o porquê
+    res.status(500).json({ 
+      error: "Erro no processamento", 
+      consoleLogs: err.logs || "Erro fatal ao executar script." 
+    });
+  }
+});
 // --- Rotas ---
 
 // Listar Botões
@@ -74,30 +83,51 @@ app.get("/api/buttons", async (req, res) => {
   res.json(data);
 });
 
-// Processar Ficheiro
-app.post("/api/process/:buttonId", upload.single("file"), async (req, res) => {
+// Criar Novo Botão + Criar Ficheiro .sh (O MINI TERMINAL)
+app.post("/api/buttons", async (req, res) => {
   try {
+    const { id, name, script, code } = req.body;
     const buttons = await fs.readJson(BUTTONS_PATH);
-    const button = buttons.find((b) => b.id === req.params.buttonId);
+    
+    // 1. Guardar no JSON
+    buttons.push({ id, name, script });
+    await fs.writeJson(BUTTONS_PATH, buttons);
 
-    if (!button) return res.status(404).send("Comando não encontrado.");
-
-    const resultFile = await executeInVM(button.script, req.file);
-
-    // Limpar temporário original
-    await fs.remove(req.file.path);
-
-    res.json({ downloadUrl: `/api/download/${resultFile}` });
-  } catch (error) {
-    console.error(error);
-    res.status(500).send("Erro no processamento.");
+    // 2. Criar o ficheiro .sh fisicamente com o código do editor
+    const scriptPath = path.join(__dirname, "scripts", script);
+    const finalCode = code.startsWith("#!") ? code : `#!/bin/bash\n${code}`;
+    
+    await fs.writeFile(scriptPath, finalCode, { mode: 0o755 });
+    
+    res.status(201).json({ message: "Botão e script criados!" });
+  } catch (err) {
+    res.status(500).send("Erro ao salvar comando.");
   }
 });
+
+// Apagar Botão
+app.delete("/api/buttons/:id", async (req, res) => {
+  let buttons = await fs.readJson(BUTTONS_PATH);
+  const button = buttons.find(b => b.id === req.params.id);
+  
+  if (button) {
+    // Opcional: apagar o ficheiro .sh também
+    await fs.remove(path.join(__dirname, "scripts", button.script)).catch(() => {});
+  }
+  
+  buttons = buttons.filter((b) => b.id !== req.params.id);
+  await fs.writeJson(BUTTONS_PATH, buttons);
+  res.json({ message: "Botão apagado." });
+});
+
+
 
 // Download
 app.get("/api/download/:filename", (req, res) => {
   const filePath = path.join(__dirname, "uploads", req.params.filename);
-  res.download(filePath, () => fs.remove(filePath)); // Apaga após download
+  res.download(filePath, (err) => {
+    if (!err) fs.remove(filePath); // Apaga o ficheiro "out_" depois do download
+  });
 });
 
-app.listen(3001, () => console.log("Backend rodando em http://localhost:3001"));
+app.listen(3001, () => console.log("✅ Backend pronto em http://localhost:3001"));

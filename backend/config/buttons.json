@@ -1,0 +1,1 @@
+[{"id":"1","name":"Maiúsculas","script":"convert_upper.sh"},{"id":"2","name":"Redimensionar (50%)","script":"resize_img.sh"},{"id":"3","name":"Comprimir ZIP","script":"compress.sh"},{"id":"1776178283135","name":"Inverter","script":"rev.sh"},{"id":"1776178655126","name":"adicionar frases ao texto","script":"add_string.sh"}]

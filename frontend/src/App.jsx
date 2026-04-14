@@ -6,10 +6,16 @@ const API_BASE = "http://localhost:3001/api";
 function App() {
   const [file, setFile] = useState(null);
   const [buttons, setButtons] = useState([]);
-  const [status, setStatus] = useState('idle'); // idle, processing, success, error
+  const [status, setStatus] = useState('idle');
   const [resultUrl, setResultUrl] = useState(null);
+  const [activeTab, setActiveTab] = useState('user');
+ 
 
-  // Carregar botões do backend ao iniciar
+  // Estados para o Admin (Incluindo o novo campo de código)
+  const [newName, setNewName] = useState('');
+  const [newScript, setNewScript] = useState('');
+  const [newCode, setNewCode] = useState('cat "$1" > "$2"'); // Código base padrão
+ const [terminalOutput, setTerminalOutput] = useState("");
   useEffect(() => {
     fetchButtons();
   }, []);
@@ -23,114 +29,138 @@ function App() {
     }
   };
 
-  const handleFileChange = (e) => {
-    setFile(e.target.files[0]);
-    setResultUrl(null);
-    setStatus('idle');
-  };
 
-  const processFile = async (buttonId) => {
-    if (!file) return alert("Por favor, seleciona um ficheiro primeiro!");
 
+// O segredo está neste "async" antes de (buttonId)
+const handleProcess = async (buttonId) => { 
+    if (!file) return alert("Seleciona um ficheiro primeiro!");
+    
     setStatus('processing');
+    setResultUrl(null);
+    setTerminalOutput(""); // Limpa a consola para o novo processo
+
     const formData = new FormData();
     formData.append('file', file);
 
     try {
-      const res = await axios.post(`${API_BASE}/process/${buttonId}`, formData);
-      setResultUrl(`http://localhost:3001${res.data.downloadUrl}`);
-      setStatus('success');
+        // Agora o await já funciona aqui dentro!
+        const res = await axios.post(`${API_BASE}/process/${buttonId}`, formData);
+        
+        setResultUrl(`http://localhost:3001${res.data.downloadUrl}`);
+        setTerminalOutput(res.data.consoleLogs); // Mostra os logs da "consola linux"
+        setStatus('success');
     } catch (err) {
-      console.error(err);
-      setStatus('error');
-      alert("Ocorreu um erro no processamento.");
+        setStatus('error');
+        // Se o backend enviar logs mesmo com erro, mostra-os
+        if (err.response && err.response.data.consoleLogs) {
+            setTerminalOutput(err.response.data.consoleLogs);
+        }
+    }
+};
+
+  const addBtn = async () => { 
+    if(!newName || !newScript || !newCode) return alert("Preenche todos os campos!");
+    
+    try {
+      await axios.post(`${API_BASE}/buttons`, { 
+        name: newName, 
+        script: newScript, 
+        code: newCode, // Enviando o código do terminal
+        id: Date.now().toString() 
+      });
+      setNewName(''); 
+      setNewScript(''); 
+      setNewCode('cat "$1" > "$2"');
+      fetchButtons();
+    } catch (err) {
+      alert("Erro ao criar botão!");
+    }
+  };
+
+  const deleteBtn = async (id) => {
+    if(window.confirm("Apagar este comando?")) {
+      await axios.delete(`${API_BASE}/buttons/${id}`);
+      fetchButtons();
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#0f172a] text-slate-200 font-sans p-6 md:p-12">
-      <div className="max-w-4xl mx-auto">
-        
-        {/* Header */}
-        <header className="mb-12 text-center">
-          <h1 className="text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 mb-2">
-            ScriptFlow
-          </h1>
-          <p className="text-slate-400 text-lg">Processamento seguro de ficheiros via scripts Linux</p>
-        </header>
+    <div style={{ backgroundColor: '#0f172a', minHeight: '100vh', color: 'white', padding: '40px', fontFamily: 'sans-serif' }}>
+      <nav style={{ display: 'flex', justifyContent: 'center', gap: '20px', marginBottom: '40px' }}>
+        <button onClick={() => setActiveTab('user')} style={tabStyle(activeTab === 'user')}>Utilizador</button>
+        <button onClick={() => setActiveTab('admin')} style={tabStyle(activeTab === 'admin', true)}>Admin</button>
+      </nav>
 
-        <main className="grid gap-8">
+      {activeTab === 'user' ? (
+        <div style={{ maxWidth: '600px', margin: '0 auto', textAlign: 'center' }}>
+          <h1 style={{ fontSize: '3.5rem', fontWeight: '800', marginBottom: '10px', background: 'linear-gradient(to right, #60a5fa, #34d399)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>ScriptFlow</h1>
+          <p style={{ color: '#94a3b8', marginBottom: '30px' }}>Processamento instantâneo de ficheiros</p>
           
-          {/* 1. Área de Upload */}
-          <section className="bg-slate-800/50 border-2 border-dashed border-slate-700 rounded-2xl p-10 text-center transition-all hover:border-blue-500/50">
-            <input 
-              type="file" 
-              id="fileInput" 
-              className="hidden" 
-              onChange={handleFileChange} 
-            />
-            <label htmlFor="fileInput" className="cursor-pointer group">
-              <div className="text-6xl mb-4 group-hover:scale-110 transition-transform">📁</div>
-              <p className="text-xl font-medium">
-                {file ? file.name : "Arrasta o ficheiro ou clica aqui"}
-              </p>
-              {file && <p className="text-sm text-blue-400 mt-2">Ficheiro pronto para processar</p>}
-            </label>
-          </section>
+          <div style={{ border: '2px dashed #334155', padding: '40px', borderRadius: '24px', marginBottom: '30px', backgroundColor: '#1e293b' }}>
+            <input type="file" onChange={(e) => { setFile(e.target.files[0]); setStatus('idle'); }} />
+            {file && <p style={{ marginTop: '15px', color: '#60a5fa', fontWeight: 'bold' }}>📄 {file.name}</p>}
+          </div>
 
-          {/* 2. Botões Dinâmicos */}
-          <section>
-            <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
-              <span className="w-2 h-6 bg-blue-500 rounded-full"></span>
-              Ações Disponíveis
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {buttons.map((btn) => (
-                <button
-                  key={btn.id}
-                  onClick={() => processFile(btn.id)}
-                  disabled={status === 'processing' || !file}
-                  className="bg-slate-800 border border-slate-700 p-4 rounded-xl hover:bg-blue-600 hover:border-blue-400 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed group text-left"
-                >
-                  <span className="block font-bold text-lg">{btn.name}</span>
-                  <span className="text-xs text-slate-400 group-hover:text-blue-100 uppercase tracking-widest">Executar Script</span>
-                </button>
-              ))}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+            {buttons.map(btn => (
+              <button key={btn.id} onClick={() => handleProcess(btn.id)} disabled={status === 'processing'} style={btnStyle}>
+                {status === 'processing' ? '⚙️ A processar...' : btn.name}
+              </button>
+            ))}
+          </div>
+
+          {status === 'success' && resultUrl && (
+            <div style={{ marginTop: '40px', padding: '20px', backgroundColor: '#064e3b', borderRadius: '15px', border: '1px solid #10b981' }}>
+              <p style={{ marginBottom: '15px' }}>✨ Processamento concluído!</p>
+              <a href={resultUrl} download style={downloadBtnStyle}>📥 DESCARREGAR RESULTADO</a>
             </div>
-          </section>
-
-          {/* 3. Status e Download */}
-          {status !== 'idle' && (
-            <section className="mt-4 p-6 rounded-2xl bg-slate-800/80 backdrop-blur-sm border border-slate-700 animate-in fade-in slide-in-from-bottom-4">
-              {status === 'processing' && (
-                <div className="flex items-center gap-4">
-                  <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500"></div>
-                  <p className="text-lg">A enviar para a VM e a processar... Aguarda.</p>
-                </div>
-              )}
-
-              {status === 'success' && resultUrl && (
-                <div className="flex flex-col items-center">
-                  <p className="text-emerald-400 font-bold text-xl mb-4 text-center">✨ Processamento Concluído!</p>
-                  <a 
-                    href={resultUrl} 
-                    className="w-full md:w-auto bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-black py-4 px-10 rounded-full transition-all transform hover:scale-105 text-center"
-                    download
-                  >
-                    DESCARREGAR RESULTADO
-                  </a>
-                </div>
-              )}
-            </section>
           )}
-        </main>
+        </div>
+      ) : (
+        <div style={{ maxWidth: '800px', margin: '0 auto' }}>
+          <h2 style={{ marginBottom: '20px' }}>⚙️ Gestão de Comandos (Admin)</h2>
+          
+          <div style={{ backgroundColor: '#1e293b', padding: '25px', borderRadius: '20px', marginBottom: '30px' }}>
+            <div style={{ display: 'flex', gap: '10px', marginBottom: '15px' }}>
+              <input placeholder="Nome do Botão" value={newName} onChange={e => setNewName(e.target.value)} style={inputStyle} />
+              <input placeholder="nome_ficheiro.sh" value={newScript} onChange={e => setNewScript(e.target.value)} style={inputStyle} />
+            </div>
+            
+            <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '8px', fontWeight: 'bold' }}>EDITOR DE CÓDIGO BASH:</label>
+            <textarea 
+              value={newCode} 
+              onChange={e => setNewCode(e.target.value)} 
+              style={terminalStyle}
+              spellCheck="false"
+            />
+            
+            <button onClick={addBtn} style={{ width: '100%', marginTop: '15px', background: '#22c55e', border: 'none', color: 'white', padding: '15px', borderRadius: '10px', fontWeight: 'bold', cursor: 'pointer' }}>
+              CRIAR COMANDO
+            </button>
+          </div>
 
-        <footer className="mt-20 text-center text-slate-500 text-sm">
-          ScriptFlow Engine v1.0 • Execução Segura em VM Isolada
-        </footer>
-      </div>
+          <div style={{ display: 'grid', gap: '10px' }}>
+            {buttons.map(btn => (
+              <div key={btn.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '15px', backgroundColor: '#1e293b', borderRadius: '12px' }}>
+                <span><strong>{btn.name}</strong> <code style={{ color: '#60a5fa', marginLeft: '10px' }}>{btn.script}</code></span>
+                <button onClick={() => deleteBtn(btn.id)} style={{ color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>Apagar</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+// Estilos
+const tabStyle = (active, isAdmin) => ({
+  padding: '12px 35px', borderRadius: '50px', border: 'none', cursor: 'pointer', fontWeight: 'bold', transition: '0.3s',
+  backgroundColor: active ? (isAdmin ? '#ef4444' : '#2563eb') : '#1e293b', color: 'white'
+});
+const btnStyle = { padding: '20px', borderRadius: '15px', border: '1px solid #334155', backgroundColor: '#1e293b', color: 'white', cursor: 'pointer', fontWeight: 'bold', fontSize: '1rem', transition: '0.2s' };
+const inputStyle = { flex: 1, padding: '12px', borderRadius: '10px', border: '1px solid #334155', backgroundColor: '#0f172a', color: 'white', outline: 'none' };
+const terminalStyle = { width: '100%', height: '150px', backgroundColor: '#000', color: '#00ff00', fontFamily: 'monospace', padding: '15px', borderRadius: '10px', border: '1px solid #334155', outline: 'none', boxSizing: 'border-box', fontSize: '14px' };
+const downloadBtnStyle = { display: 'inline-block', backgroundColor: '#10b981', color: 'white', padding: '15px 40px', borderRadius: '12px', textDecoration: 'none', fontWeight: 'bold', transition: '0.3s' };
 
 export default App;
