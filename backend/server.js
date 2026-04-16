@@ -1,133 +1,253 @@
-const express = require("express");
-const multer = require("multer");
-const { exec } = require("child_process"); // Mudámos de ssh2 para child_process
-const fs = require("fs-extra");
-const cors = require("cors");
-const path = require("path");
-require("dotenv").config();
+import express from "express";
+import cors from "cors";
+import http from "http";
+import { Server } from "socket.io";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+import { runScript } from "./terminal.js";
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Garante que as pastas necessárias existem
-fs.ensureDirSync(path.join(__dirname, "uploads"));
-fs.ensureDirSync(path.join(__dirname, "scripts"));
-fs.ensureDirSync(path.join(__dirname, "config"));
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: "*" } });
 
-const BUTTONS_PATH = path.join(__dirname, "config/buttons.json");
+// ─── Directories ───────────────────────────────────────────────────────────────
+const SCRIPTS_DIR = path.resolve("scripts");
+const TMP_DIR     = path.resolve("tmp");
+const OUTPUTS_DIR = path.resolve("outputs");
+[SCRIPTS_DIR, TMP_DIR, OUTPUTS_DIR].forEach(d => fs.mkdirSync(d, { recursive: true }));
 
-// Inicializa o JSON se não existir
-if (!fs.existsSync(BUTTONS_PATH)) {
-  fs.writeJsonSync(BUTTONS_PATH, []);
+// ─── Buttons storage (JSON file) ───────────────────────────────────────────────
+const BUTTONS_FILE = path.resolve("buttons.json");
+function loadButtons() {
+  try { return JSON.parse(fs.readFileSync(BUTTONS_FILE, "utf8")); }
+  catch { return []; }
+}
+function saveButtons(b) {
+  fs.writeFileSync(BUTTONS_FILE, JSON.stringify(b, null, 2));
 }
 
-const upload = multer({
-  dest: "uploads/",
-  limits: { fileSize: 10 * 1024 * 1024 }, 
+// ─── Multer (upload to tmp/) ───────────────────────────────────────────────────
+const upload = multer({ dest: TMP_DIR });
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  SCRIPTS API
+// ══════════════════════════════════════════════════════════════════════════════
+
+app.get("/api/scripts", (_req, res) => {
+  const files = fs.readdirSync(SCRIPTS_DIR).filter(f => f.endsWith(".sh"));
+  res.json(files);
 });
 
-// --- Execução Local com Logs de Consola ---
-const executeLocalScript = (scriptName, inputFile) => {
-  return new Promise((resolve, reject) => {
-    const inputPath = path.resolve(inputFile.path);
-    const outputFilename = `out_${inputFile.filename}`;
-    const outputPath = path.resolve(__dirname, "uploads", outputFilename);
-    const scriptPath = path.resolve(__dirname, "scripts", scriptName);
-
-    const command = `bash "${scriptPath}" "${inputPath}" "${outputPath}"`;
-
-    // Agora capturamos stdout e stderr
-    exec(command, (error, stdout, stderr) => {
-      const logs = `> CONSOLA SCRIPTFLOW\n\nSTDOUT:\n${stdout}\n\nSTDERR:\n${stderr}`;
-      
-      if (error) {
-        return reject({ error, logs });
-      }
-      resolve({ outputFilename, logs });
-    });
-  });
-};
-
-// --- Rota de Processamento Atualizada ---
-app.post("/api/process/:buttonId", upload.single("file"), async (req, res) => {
-  try {
-    const buttons = await fs.readJson(BUTTONS_PATH);
-    const button = buttons.find((b) => b.id === req.params.buttonId);
-
-    if (!button) return res.status(404).send("Comando não encontrado.");
-
-    // Executamos e recebemos o ficheiro + os logs
-    const result = await executeLocalScript(button.script, req.file);
-
-    await fs.remove(req.file.path);
-
-    // Enviamos TUDO para o frontend
-    res.json({ 
-      downloadUrl: `/api/download/${result.outputFilename}`,
-      consoleLogs: result.logs 
-    });
-  } catch (err) {
-    // Mesmo que dê erro, enviamos os logs para o utilizador ver o porquê
-    res.status(500).json({ 
-      error: "Erro no processamento", 
-      consoleLogs: err.logs || "Erro fatal ao executar script." 
-    });
-  }
-});
-// --- Rotas ---
-
-// Listar Botões
-app.get("/api/buttons", async (req, res) => {
-  const data = await fs.readJson(BUTTONS_PATH);
-  res.json(data);
+app.post("/api/scripts", (req, res) => {
+  const { filename, code } = req.body;
+  if (!filename || code === undefined)
+    return res.status(400).json({ error: "filename e code obrigatórios" });
+  const safe = filename.endsWith(".sh") ? filename : filename + ".sh";
+  const fp   = path.join(SCRIPTS_DIR, path.basename(safe));
+  fs.writeFileSync(fp, code, { mode: 0o755 });
+  res.json({ ok: true, filename: safe });
 });
 
-// Criar Novo Botão + Criar Ficheiro .sh (O MINI TERMINAL)
-app.post("/api/buttons", async (req, res) => {
-  try {
-    const { id, name, script, code } = req.body;
-    const buttons = await fs.readJson(BUTTONS_PATH);
-    
-    // 1. Guardar no JSON
-    buttons.push({ id, name, script });
-    await fs.writeJson(BUTTONS_PATH, buttons);
-
-    // 2. Criar o ficheiro .sh fisicamente com o código do editor
-    const scriptPath = path.join(__dirname, "scripts", script);
-    const finalCode = code.startsWith("#!") ? code : `#!/bin/bash\n${code}`;
-    
-    await fs.writeFile(scriptPath, finalCode, { mode: 0o755 });
-    
-    res.status(201).json({ message: "Botão e script criados!" });
-  } catch (err) {
-    res.status(500).send("Erro ao salvar comando.");
-  }
+app.get("/api/scripts/:filename", (req, res) => {
+  const fp = path.join(SCRIPTS_DIR, path.basename(req.params.filename));
+  if (!fs.existsSync(fp)) return res.status(404).json({ error: "Não encontrado" });
+  res.json({ filename: req.params.filename, code: fs.readFileSync(fp, "utf8") });
 });
 
-// Apagar Botão
-app.delete("/api/buttons/:id", async (req, res) => {
-  let buttons = await fs.readJson(BUTTONS_PATH);
-  const button = buttons.find(b => b.id === req.params.id);
-  
-  if (button) {
-    // Opcional: apagar o ficheiro .sh também
-    await fs.remove(path.join(__dirname, "scripts", button.script)).catch(() => {});
-  }
-  
-  buttons = buttons.filter((b) => b.id !== req.params.id);
-  await fs.writeJson(BUTTONS_PATH, buttons);
-  res.json({ message: "Botão apagado." });
+app.delete("/api/scripts/:filename", (req, res) => {
+  const fp = path.join(SCRIPTS_DIR, path.basename(req.params.filename));
+  if (fs.existsSync(fp)) fs.unlinkSync(fp);
+  res.json({ ok: true });
 });
 
+// ══════════════════════════════════════════════════════════════════════════════
+//  BUTTONS API  (button = named shortcut to a script, visible on home page)
+//  Each button can define params and flags that the user fills before running.
+// ══════════════════════════════════════════════════════════════════════════════
 
+app.get("/api/buttons", (_req, res) => res.json(loadButtons()));
 
-// Download
+app.post("/api/buttons", (req, res) => {
+  const { id, name, script, description, params, flags } = req.body;
+  if (!id || !name || !script)
+    return res.status(400).json({ error: "id, name, script obrigatórios" });
+
+  const buttons = loadButtons();
+  const idx = buttons.findIndex(b => b.id === id);
+  const btn = {
+    id,
+    name,
+    script,
+    description: description || "",
+    params:  Array.isArray(params)  ? params  : [],
+    flags:   Array.isArray(flags)   ? flags   : [],
+  };
+
+  if (idx >= 0) buttons[idx] = btn;
+  else          buttons.push(btn);
+  saveButtons(buttons);
+  res.json({ ok: true });
+});
+
+app.delete("/api/buttons/:id", (req, res) => {
+  saveButtons(loadButtons().filter(b => b.id !== req.params.id));
+  res.json({ ok: true });
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  UPLOAD  (store file in tmp/, return token)
+// ══════════════════════════════════════════════════════════════════════════════
+
+app.post("/api/upload", upload.single("file"), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "Nenhum ficheiro" });
+  res.json({ token: req.file.filename, originalName: req.file.originalname });
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  DOWNLOAD  (result files from outputs/)
+// ══════════════════════════════════════════════════════════════════════════════
+
 app.get("/api/download/:filename", (req, res) => {
-  const filePath = path.join(__dirname, "uploads", req.params.filename);
-  res.download(filePath, (err) => {
-    if (!err) fs.remove(filePath); // Apaga o ficheiro "out_" depois do download
+  const fp = path.join(OUTPUTS_DIR, path.basename(req.params.filename));
+  if (!fs.existsSync(fp)) return res.status(404).json({ error: "Não encontrado" });
+  res.download(fp);
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  SOCKET.IO — real-time script execution
+// ══════════════════════════════════════════════════════════════════════════════
+
+io.on("connection", (socket) => {
+  console.log("✔ Cliente conectado");
+
+  // ── HOME PAGE: run a button's script with uploaded file ────────────────────
+  socket.on("run-script", ({ fileToken, originalName, buttonId, params, flags }) => {
+    const button = loadButtons().find(b => b.id === buttonId);
+    if (!button) {
+      socket.emit("output", "\r\n\x1b[31m❌ Botão não encontrado\x1b[0m\r\n");
+      socket.emit("script-done", { exitCode: 1 });
+      return;
+    }
+
+    const inputFile = path.join(TMP_DIR, fileToken);
+    if (!fs.existsSync(inputFile)) {
+      socket.emit("output", "\r\n\x1b[31m❌ Ficheiro de entrada não encontrado no servidor\x1b[0m\r\n");
+      socket.emit("script-done", { exitCode: 1 });
+      return;
+    }
+
+    const scriptPath = path.join(SCRIPTS_DIR, button.script);
+    if (!fs.existsSync(scriptPath)) {
+      socket.emit("output", `\r\n\x1b[31m❌ Script não encontrado: ${button.script}\x1b[0m\r\n`);
+      socket.emit("script-done", { exitCode: 1 });
+      return;
+    }
+
+    // Build output path in outputs/ (preserve original extension)
+    const ts         = Date.now();
+    const ext        = path.extname(originalName || "result") || ".out";
+    const baseName   = path.basename(originalName || "result", ext);
+    const outputName = `${baseName}_${ts}${ext}`;
+    const outputFile = path.join(OUTPUTS_DIR, outputName);
+
+    // Env vars: PARAM_<KEY> for each param, plus helpers
+    const envVars = {
+      ORIGINAL_NAME: originalName || "file",
+      OUTPUT_FILE:   outputFile,
+    };
+    if (params && typeof params === "object") {
+      Object.entries(params).forEach(([k, v]) => {
+        envVars[`PARAM_${k.toUpperCase()}`] = String(v);
+      });
+    }
+
+    // Extra CLI args from active flags
+    const extraArgs = Array.isArray(flags) ? flags : [];
+
+    socket.emit("output", `\x1b[36m▶ ${button.name}\x1b[0m\r\n`);
+    socket.emit("output", `\x1b[90m  ficheiro : ${originalName}\x1b[0m\r\n`);
+    socket.emit("output", `\x1b[90m  script   : ${button.script}\x1b[0m\r\n`);
+    if (extraArgs.length)
+      socket.emit("output", `\x1b[90m  flags    : ${extraArgs.join(" ")}\x1b[0m\r\n`);
+    socket.emit("output", "\r\n");
+
+    runScript(
+      scriptPath,
+      [inputFile, outputFile, ...extraArgs],
+      envVars,
+      (data) => socket.emit("output", data),
+      (exitCode) => {
+        // Clean up tmp input
+        try { fs.unlinkSync(inputFile); } catch { /* ignore */ }
+
+        if (exitCode === 0) {
+          socket.emit("output", "\r\n\x1b[32m✔ Concluído com sucesso\x1b[0m\r\n");
+          const exists = fs.existsSync(outputFile);
+          socket.emit("script-done", {
+            exitCode: 0,
+            downloadUrl:  exists ? `/api/download/${outputName}` : null,
+            outputName:   exists ? outputName : null,
+            originalName: originalName,
+          });
+        } else {
+          socket.emit("output", `\r\n\x1b[31m✗ Terminou com erro (código ${exitCode})\x1b[0m\r\n`);
+          socket.emit("script-done", { exitCode });
+        }
+      }
+    );
+  });
+
+  // ── ADMIN PAGE: test a script with dummy input ─────────────────────────────
+  socket.on("run-test", ({ filename, inputContent, params, flags }) => {
+    const scriptPath = path.join(SCRIPTS_DIR, path.basename(filename));
+    if (!fs.existsSync(scriptPath)) {
+      socket.emit("output", `\r\n\x1b[31m❌ Script não encontrado: ${filename}\x1b[0m\r\n`);
+      return;
+    }
+
+    const ts         = Date.now();
+    const inputFile  = path.join(TMP_DIR, `test_in_${ts}.txt`);
+    const outputFile = path.join(TMP_DIR, `test_out_${ts}.txt`);
+    fs.writeFileSync(inputFile, inputContent || "linha1\nlinha2\nlinha3\n");
+
+    const envVars = { ORIGINAL_NAME: "test_input.txt", OUTPUT_FILE: outputFile };
+    if (params && typeof params === "object") {
+      Object.entries(params).forEach(([k, v]) => {
+        envVars[`PARAM_${k.toUpperCase()}`] = String(v);
+      });
+    }
+    const extraArgs = Array.isArray(flags) ? flags : [];
+
+    socket.emit("output", `\x1b[36m🚀 Teste: ${filename}\x1b[0m\r\n`);
+    socket.emit("output", `\x1b[90m  input  → ${inputFile}\x1b[0m\r\n`);
+    socket.emit("output", `\x1b[90m  output → ${outputFile}\x1b[0m\r\n\r\n`);
+
+    runScript(
+      scriptPath,
+      [inputFile, outputFile, ...extraArgs],
+      envVars,
+      (data) => socket.emit("output", data),
+      (exitCode) => {
+        if (exitCode === 0) {
+          socket.emit("output", "\r\n\x1b[32m✔ Script concluído\x1b[0m\r\n");
+          if (fs.existsSync(outputFile)) {
+            try {
+              const content = fs.readFileSync(outputFile, "utf8");
+              socket.emit("output", `\r\n\x1b[33m── output ──\x1b[0m\r\n${content}\r\n\x1b[33m────────────\x1b[0m\r\n`);
+            } catch { /* ignore */ }
+          }
+        } else {
+          socket.emit("output", `\r\n\x1b[31m✗ Erro (código ${exitCode})\x1b[0m\r\n`);
+        }
+        try { fs.unlinkSync(inputFile);  } catch { /* ignore */ }
+        try { fs.unlinkSync(outputFile); } catch { /* ignore */ }
+      }
+    );
   });
 });
 
-app.listen(3001, () => console.log("✅ Backend pronto em http://localhost:3001"));
+server.listen(3001, () => console.log("🚀 Backend na porta 3001"));

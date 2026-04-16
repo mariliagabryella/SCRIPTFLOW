@@ -1,0 +1,10 @@
+[
+  {
+    "id": "1776355498063",
+    "name": "maisculas",
+    "script": "convert_upper.sh",
+    "description": "dei9xa as letras maiusculas",
+    "params": [],
+    "flags": []
+  }
+]
