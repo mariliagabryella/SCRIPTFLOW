@@ -4,21 +4,20 @@ import axios from "axios";
 
 const API_BASE = "http://localhost:3001/api";
 
-const STEPS = ["Ficheiro", "Script", "Executar", "Resultado"];
+// ── 5 steps ────────────────────────────────────────────────────────────────────
+const STEPS = ["Ficheiro", "Script", "Executar", "Resultado", "Download"];
 
-// ── ANSI stripping for plain output display ───────────────────────────────────
+// ── ANSI stripping ────────────────────────────────────────────────────────────
 function stripAnsi(str) {
   return str.replace(/\x1b\[[0-9;]*[mGKHFJK]/g, "");
 }
 
-// ── File size formatter ───────────────────────────────────────────────────────
 function formatSize(bytes) {
-  if (bytes < 1024)       return `${bytes} B`;
-  if (bytes < 1048576)    return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024)    return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
-// ── File type icon ────────────────────────────────────────────────────────────
 function fileIcon(name) {
   const ext = (name || "").split(".").pop().toLowerCase();
   const map = {
@@ -79,19 +78,16 @@ function StepUpload({ file, setFile, onContinue, uploading, progress }) {
         onDrop={handleDrop}
         onClick={() => !file && inputRef.current?.click()}
       >
-        <input
-          ref={inputRef}
-          type="file"
-          style={{ display: "none" }}
-          onChange={(e) => setFile(e.target.files[0])}
-        />
+        <input ref={inputRef} type="file" style={{ display: "none" }}
+          onChange={(e) => setFile(e.target.files[0])} />
 
         {!file ? (
           <>
             <span className="dropzone-icon">📂</span>
             <div className="dropzone-title">Arrasta aqui o teu ficheiro</div>
             <div className="dropzone-sub">ou usa o botão abaixo para procurar</div>
-            <button className="dropzone-btn" onClick={(e) => { e.stopPropagation(); inputRef.current?.click(); }}>
+            <button className="dropzone-btn"
+              onClick={(e) => { e.stopPropagation(); inputRef.current?.click(); }}>
               Procurar ficheiro
             </button>
           </>
@@ -102,10 +98,8 @@ function StepUpload({ file, setFile, onContinue, uploading, progress }) {
               <div className="file-name">{file.name}</div>
               <div className="file-size">{formatSize(file.size)}</div>
             </div>
-            <button
-              className="file-remove"
-              onClick={(e) => { e.stopPropagation(); setFile(null); }}
-            >✕</button>
+            <button className="file-remove"
+              onClick={(e) => { e.stopPropagation(); setFile(null); }}>✕</button>
           </div>
         )}
       </div>
@@ -117,16 +111,10 @@ function StepUpload({ file, setFile, onContinue, uploading, progress }) {
               <div className="progress-fill" style={{ width: `${progress}%` }} />
             </div>
           )}
-          <button
-            className="btn-primary"
-            onClick={onContinue}
-            disabled={uploading}
-          >
-            {uploading ? (
-              <><div className="spinner" />A enviar… {progress}%</>
-            ) : (
-              <>Continuar →</>
-            )}
+          <button className="btn-primary" onClick={onContinue} disabled={uploading}>
+            {uploading
+              ? <><div className="spinner" />A enviar… {progress}%</>
+              : <>Continuar →</>}
           </button>
         </>
       )}
@@ -140,15 +128,11 @@ function StepUpload({ file, setFile, onContinue, uploading, progress }) {
 function StepScript({ buttons, selected, onSelect, params, setParams, flags, setFlags, file, onRun, onBack }) {
   return (
     <div className="anim-step-in">
-      {/* File reminder */}
       <div style={{
         display: "flex", alignItems: "center", gap: 10,
         padding: "10px 14px",
-        background: "var(--surface-2)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius)",
-        marginBottom: 20,
-        fontSize: 13,
+        background: "var(--surface-2)", border: "1px solid var(--border)",
+        borderRadius: "var(--radius)", marginBottom: 20, fontSize: 13,
       }}>
         <span>{fileIcon(file?.name)}</span>
         <span style={{ color: "var(--text)", fontWeight: 500 }}>{file?.name}</span>
@@ -183,21 +167,14 @@ function StepScript({ buttons, selected, onSelect, params, setParams, flags, set
                   {btn.description && <div className="script-card-desc">{btn.description}</div>}
                   <div className="script-card-script">{btn.script}</div>
                 </div>
-                <div className="script-card-check">
-                  {selected?.id === btn.id ? "✓" : ""}
-                </div>
+                <div className="script-card-check">{selected?.id === btn.id ? "✓" : ""}</div>
               </div>
 
-              {/* Params + Flags panel when selected */}
               {selected?.id === btn.id && (
                 <div className="params-panel" onClick={(e) => e.stopPropagation()}>
-
-                  {/* Params */}
                   {(btn.params || []).length > 0 && (
                     <>
-                      <div className="card-title" style={{ marginBottom: 10 }}>
-                        Parâmetros
-                      </div>
+                      <div className="card-title" style={{ marginBottom: 10 }}>Parâmetros</div>
                       <div className="params-grid">
                         {btn.params.map((p) => (
                           <div key={p.id} className="param-field">
@@ -206,23 +183,16 @@ function StepScript({ buttons, selected, onSelect, params, setParams, flags, set
                               {p.required && <span style={{ color: "var(--red)" }}> *</span>}
                             </label>
                             {p.type === "select" ? (
-                              <select
-                                className="param-input"
+                              <select className="param-input"
                                 value={params[p.id] || p.default || ""}
-                                onChange={(e) => setParams(prev => ({ ...prev, [p.id]: e.target.value }))}
-                              >
-                                {(p.options || []).map(opt => (
-                                  <option key={opt} value={opt}>{opt}</option>
-                                ))}
+                                onChange={(e) => setParams(prev => ({ ...prev, [p.id]: e.target.value }))}>
+                                {(p.options || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
                               </select>
                             ) : (
-                              <input
-                                type={p.type || "text"}
-                                className="param-input"
+                              <input type={p.type || "text"} className="param-input"
                                 placeholder={p.placeholder || p.default || ""}
                                 value={params[p.id] ?? (p.default || "")}
-                                onChange={(e) => setParams(prev => ({ ...prev, [p.id]: e.target.value }))}
-                              />
+                                onChange={(e) => setParams(prev => ({ ...prev, [p.id]: e.target.value }))} />
                             )}
                           </div>
                         ))}
@@ -230,24 +200,17 @@ function StepScript({ buttons, selected, onSelect, params, setParams, flags, set
                     </>
                   )}
 
-                  {/* Flags */}
                   {(btn.flags || []).length > 0 && (
                     <>
                       <div className="card-title" style={{ margin: "12px 0 8px" }}>Flags</div>
                       <div className="flags-row">
                         {btn.flags.map((f) => (
-                          <div
-                            key={f.id}
+                          <div key={f.id}
                             className={`flag-chip ${flags.includes(f.id) ? "active" : ""}`}
-                            onClick={() =>
-                              setFlags(prev =>
-                                prev.includes(f.id)
-                                  ? prev.filter(x => x !== f.id)
-                                  : [...prev, f.id]
-                              )
-                            }
-                            title={f.description || ""}
-                          >
+                            onClick={() => setFlags(prev =>
+                              prev.includes(f.id) ? prev.filter(x => x !== f.id) : [...prev, f.id]
+                            )}
+                            title={f.description || ""}>
                             {flags.includes(f.id) ? "✓" : "+"} {f.label}
                           </div>
                         ))}
@@ -262,11 +225,7 @@ function StepScript({ buttons, selected, onSelect, params, setParams, flags, set
       )}
 
       {selected && (
-        <button
-          className="btn-primary"
-          style={{ marginTop: 24 }}
-          onClick={onRun}
-        >
+        <button className="btn-primary" style={{ marginTop: 24 }} onClick={onRun}>
           ▶ Executar "{selected.name}"
         </button>
       )}
@@ -275,7 +234,7 @@ function StepScript({ buttons, selected, onSelect, params, setParams, flags, set
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  Step 2 – Running (read-only output)
+//  Step 2 – Running
 // ═══════════════════════════════════════════════════════════════════════════════
 function StepRunning({ lines, isRunning }) {
   const bodyRef = useRef(null);
@@ -297,22 +256,17 @@ function StepRunning({ lines, isRunning }) {
           <div className="output-title">bash — a executar script</div>
           {isRunning && (
             <div className="running-badge">
-              <div className="running-dot" />
-              em execução
+              <div className="running-dot" />em execução
             </div>
           )}
         </div>
-
         <div className="output-body" ref={bodyRef}>
-          {lines.map((line, i) => (
-            <span key={i}>{stripAnsi(line)}</span>
-          ))}
+          {lines.map((line, i) => <span key={i}>{stripAnsi(line)}</span>)}
           {isRunning && (
             <span style={{ display: "inline-block", animation: "dotBlink 1s infinite", marginLeft: 2 }}>▌</span>
           )}
         </div>
       </div>
-
       {isRunning && (
         <div style={{ textAlign: "center", marginTop: 16, color: "var(--text-muted)", fontSize: 13 }}>
           <div className="spinner" style={{ margin: "0 auto 8px" }} />
@@ -324,13 +278,13 @@ function StepRunning({ lines, isRunning }) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  Step 3 – Result
+//  Step 3 – Result (só aparece quando há ERRO ou quando não há ficheiro de saída)
 // ═══════════════════════════════════════════════════════════════════════════════
-function StepResult({ exitCode, downloadUrl, file, outputName, onRunAnother, onReset }) {
+function StepResult({ exitCode, downloadUrl, file, outputName, originalName, onContinue, onRunAnother, onReset }) {
   const success = exitCode === 0;
 
   return (
-    <div className="result-card">
+    <div className="result-card anim-step-in">
       <span className={`result-icon ${success ? "" : "error"}`}>
         {success ? "✅" : "❌"}
       </span>
@@ -341,26 +295,16 @@ function StepResult({ exitCode, downloadUrl, file, outputName, onRunAnother, onR
       <div className="result-sub">
         {success
           ? downloadUrl
-            ? `Ficheiro processado com sucesso`
+            ? "Ficheiro gerado com sucesso. Clica em continuar para o descarregar."
             : "Script executado. Nenhum ficheiro de saída gerado."
-          : `O script terminou com código de erro ${exitCode}.`
-        }
+          : `O script terminou com código de erro ${exitCode}.`}
       </div>
 
       <div className="result-actions">
         {success && downloadUrl && (
-          <a
-            href={`http://localhost:3001${downloadUrl}`}
-            download={outputName || file?.name}
-            style={{ textDecoration: "none" }}
-          >
-            <button
-              className="btn-primary btn-amber"
-              style={{ marginTop: 0 }}
-            >
-              📥 Descarregar resultado
-            </button>
-          </a>
+          <button className="btn-primary" style={{ marginTop: 0 }} onClick={onContinue}>
+            Continuar para Download →
+          </button>
         )}
 
         <button
@@ -380,55 +324,253 @@ function StepResult({ exitCode, downloadUrl, file, outputName, onRunAnother, onR
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+//  Step 4 – Download
+// ═══════════════════════════════════════════════════════════════════════════════
+function StepDownload({ downloadUrl, outputName, originalName, file, onRunAnother, onReset }) {
+  const friendlyName = originalName || file?.name || outputName || "resultado";
+  const [downloaded, setDownloaded] = useState(false);
+
+  return (
+    <div className="anim-step-in" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0 }}>
+
+      {/* Big download card */}
+      <div style={{
+        width: "100%",
+        maxWidth: 520,
+        background: "linear-gradient(135deg, #0f2a1a 0%, #0a1628 100%)",
+        border: "1px solid rgba(34,197,94,0.3)",
+        borderRadius: 20,
+        padding: "40px 32px",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 20,
+        boxShadow: "0 0 40px rgba(34,197,94,0.08)",
+        margin: "0 auto",
+      }}>
+
+        {/* Animated file icon */}
+        <div style={{
+          width: 80, height: 80,
+          borderRadius: 20,
+          background: "linear-gradient(135deg, #16a34a22, #15803d44)",
+          border: "1px solid rgba(34,197,94,0.3)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 36,
+          boxShadow: downloaded ? "0 0 24px rgba(34,197,94,0.4)" : "none",
+          transition: "box-shadow 0.4s",
+        }}>
+          {downloaded ? "✅" : fileIcon(friendlyName)}
+        </div>
+
+        {/* Title */}
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 20, fontWeight: 700, color: "var(--text)", marginBottom: 6 }}>
+            {downloaded ? "Download concluído!" : "O teu ficheiro está pronto"}
+          </div>
+          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            Ficheiro modificado pelo script
+          </div>
+        </div>
+
+        {/* File info box */}
+        <div style={{
+          width: "100%",
+          padding: "14px 18px",
+          background: "rgba(15,23,42,0.8)",
+          border: "1px solid var(--border)",
+          borderRadius: 12,
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+        }}>
+          <span style={{ fontSize: 24, flexShrink: 0 }}>{fileIcon(friendlyName)}</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{
+              fontSize: 13, fontWeight: 600, color: "var(--text)",
+              whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+            }}>
+              {friendlyName}
+            </div>
+            <div style={{ fontSize: 11, color: "#22c55e", marginTop: 3 }}>
+              ✓ Pronto para descarregar
+            </div>
+          </div>
+        </div>
+
+        {/* Big download button */}
+        <a
+          href={`http://localhost:3001${downloadUrl}`}
+          download={friendlyName}
+          style={{ textDecoration: "none", width: "100%" }}
+          onClick={() => setDownloaded(true)}
+        >
+          <button style={{
+            width: "100%",
+            padding: "16px",
+            background: downloaded
+              ? "linear-gradient(135deg, #166534, #14532d)"
+              : "linear-gradient(135deg, #16a34a, #15803d)",
+            border: "none",
+            borderRadius: 12,
+            color: "#fff",
+            fontSize: 16,
+            fontWeight: 700,
+            cursor: "pointer",
+            fontFamily: "Outfit, sans-serif",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 10,
+            boxShadow: "0 4px 20px rgba(22,163,74,0.4)",
+            transition: "all 0.2s",
+            letterSpacing: "0.02em",
+          }}
+            onMouseEnter={e => { if (!downloaded) e.currentTarget.style.boxShadow = "0 6px 28px rgba(22,163,74,0.6)"; }}
+            onMouseLeave={e => { e.currentTarget.style.boxShadow = "0 4px 20px rgba(22,163,74,0.4)"; }}
+          >
+            <span style={{ fontSize: 20 }}>⬇</span>
+            {downloaded ? "Descarregado!" : "Descarregar ficheiro"}
+          </button>
+        </a>
+
+        {/* Divider */}
+        <div style={{ width: "100%", borderTop: "1px solid var(--border)", marginTop: 4 }} />
+
+        {/* Secondary actions */}
+        <div style={{ display: "flex", gap: 10, width: "100%", flexWrap: "wrap" }}>
+          <button
+            onClick={onRunAnother}
+            style={{
+              flex: 1,
+              padding: "10px",
+              background: "transparent",
+              border: "1px solid var(--cyan)",
+              borderRadius: 10,
+              color: "var(--cyan)",
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: "pointer",
+              fontFamily: "Outfit, sans-serif",
+              transition: "background 0.2s",
+            }}
+            onMouseEnter={e => e.currentTarget.style.background = "rgba(6,182,212,0.08)"}
+            onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+          >
+            ▶ Executar outro script
+          </button>
+
+          <button
+            onClick={onReset}
+            style={{
+              flex: 1,
+              padding: "10px",
+              background: "transparent",
+              border: "1px solid var(--border)",
+              borderRadius: 10,
+              color: "var(--text-muted)",
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: "pointer",
+              fontFamily: "Outfit, sans-serif",
+              transition: "background 0.2s",
+            }}
+            onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.04)"}
+            onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+          >
+            ↺ Começar do início
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 //  Home — main orchestrator
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function Home() {
   const [step, setStep] = useState(0);
 
-  // Upload state
-  const [file, setFile]               = useState(null);
-  const [fileToken, setFileToken]     = useState(null);
-  const [uploading, setUploading]     = useState(false);
+  const [file, setFile]                     = useState(null);
+  const [fileToken, setFileToken]           = useState(null);
+  const [uploading, setUploading]           = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  // Script selection state
-  const [buttons, setButtons]           = useState([]);
-  const [selected, setSelected]         = useState(null);
-  const [params, setParams]             = useState({});
-  const [flags, setFlags]               = useState([]);
+  const [buttons, setButtons]   = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [params, setParams]     = useState({});
+  const [flags, setFlags]       = useState([]);
 
-  // Execution state
   const [outputLines, setOutputLines]   = useState([]);
   const [isRunning, setIsRunning]       = useState(false);
   const [exitCode, setExitCode]         = useState(null);
   const [downloadUrl, setDownloadUrl]   = useState(null);
   const [outputName, setOutputName]     = useState(null);
+  const [originalName, setOriginalName] = useState(null);
 
-  const socketRef = useRef(null);
+  // ── FIX: usar ref para garantir que o socket só é criado UMA vez ─────────────
+  // Em React StrictMode o useEffect corre 2 vezes → o socket era criado,
+  // o cleanup fazia disconnect(), e no 2.º ciclo o socketRef ficava morto.
+  // Agora usamos socketRef para guardar a instância e socketInit para garantir
+  // que só inicializamos uma vez.
+  const socketRef   = useRef(null);
+  const socketInit  = useRef(false);
 
   useEffect(() => {
-    axios.get(`${API_BASE}/buttons`).then(r => setButtons(r.data)).catch(() => {});
+    // Buscar scripts disponíveis
+    axios.get(`${API_BASE}/buttons`)
+      .then(r => setButtons(r.data))
+      .catch(err => console.error("[ScriptFlow] Erro ao carregar scripts:", err));
 
-    const socket = io("http://localhost:3001");
+    // ── FIX: criar socket apenas uma vez ────────────────────────────────────
+    if (socketInit.current) return;
+    socketInit.current = true;
+
+    const socket = io("http://localhost:3001", {
+      reconnection: true,
+      reconnectionAttempts: 5,
+      reconnectionDelay: 1000,
+    });
     socketRef.current = socket;
+
+    socket.on("connect", () => {
+      console.log("[ScriptFlow] Socket ligado:", socket.id);
+    });
+
+    socket.on("connect_error", (err) => {
+      console.error("[ScriptFlow] Erro de ligação socket:", err.message);
+    });
 
     socket.on("output", (data) => {
       setOutputLines(prev => [...prev, data]);
     });
 
-    socket.on("script-done", ({ exitCode, downloadUrl, outputName }) => {
-      setExitCode(exitCode);
-      setDownloadUrl(downloadUrl || null);
-      setOutputName(outputName || null);
+    // ── FIX: avançar para Download (step 4) automaticamente quando há ficheiro ─
+    // Antes fazia sempre setStep(3) → ficava preso no Resultado.
+    // Agora: exitCode=0 + downloadUrl → vai direto para o step 4 (Download).
+    //        qualquer erro ou sem ficheiro → vai para step 3 (Resultado).
+    socket.on("script-done", ({ exitCode: code, downloadUrl: dlUrl, outputName: outName, originalName: origName }) => {
+      setExitCode(code);
+      setDownloadUrl(dlUrl || null);
+      setOutputName(outName || null);
+      setOriginalName(origName || null);
       setIsRunning(false);
-      // Short delay so user sees final output, then advance
-      setTimeout(() => setStep(3), 1200);
+
+      setTimeout(() => {
+        if (code === 0 && dlUrl) {
+          // Sucesso com ficheiro → ir direto para Download
+          setStep(4);
+        } else {
+          // Erro ou sem ficheiro de saída → mostrar Resultado
+          setStep(3);
+        }
+      }, 1200);
     });
 
-    return () => socket.disconnect();
+    // Nota: sem cleanup de disconnect aqui, porque o socket deve viver
+    // durante toda a sessão da app.
   }, []);
-
-  // ── Handlers ────────────────────────────────────────────────────────────────
 
   const handleUpload = async () => {
     if (!file) return;
@@ -438,12 +580,12 @@ export default function Home() {
       const form = new FormData();
       form.append("file", file);
       const res = await axios.post(`${API_BASE}/upload`, form, {
-        onUploadProgress: (e) =>
-          setUploadProgress(Math.round((e.loaded * 100) / e.total)),
+        onUploadProgress: (e) => setUploadProgress(Math.round((e.loaded * 100) / e.total)),
       });
       setFileToken(res.data.token);
       setStep(1);
-    } catch {
+    } catch (err) {
+      console.error("[ScriptFlow] Erro no upload:", err);
       alert("Erro ao enviar o ficheiro. Verifica que o servidor está a correr.");
     } finally {
       setUploading(false);
@@ -460,14 +602,23 @@ export default function Home() {
 
   const handleRun = () => {
     if (!selected || !fileToken) return;
+
+    // ── FIX: verificar se o socket está ligado antes de emitir ──────────────
+    if (!socketRef.current?.connected) {
+      alert("Sem ligação ao servidor. Aguarda um momento e tenta novamente.");
+      console.error("[ScriptFlow] Socket não está ligado.");
+      return;
+    }
+
     setOutputLines([]);
     setExitCode(null);
     setDownloadUrl(null);
     setOutputName(null);
+    setOriginalName(null);
     setIsRunning(true);
     setStep(2);
 
-    socketRef.current?.emit("run-script", {
+    socketRef.current.emit("run-script", {
       fileToken,
       originalName: file?.name || "ficheiro",
       buttonId: selected.id,
@@ -488,10 +639,12 @@ export default function Home() {
     setFileToken(null);
     setSelected(null);
     setOutputLines([]);
+    setDownloadUrl(null);
+    setOutputName(null);
+    setOriginalName(null);
     setStep(0);
   };
 
-  // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <div className="home-wrap">
       <div className="home-header">
@@ -504,38 +657,39 @@ export default function Home() {
       <div key={step} className="step-content">
         {step === 0 && (
           <StepUpload
-            file={file}
-            setFile={setFile}
+            file={file} setFile={setFile}
             onContinue={handleUpload}
-            uploading={uploading}
-            progress={uploadProgress}
+            uploading={uploading} progress={uploadProgress}
           />
         )}
         {step === 1 && (
           <StepScript
-            buttons={buttons}
-            selected={selected}
-            onSelect={handleSelectScript}
-            params={params}
-            setParams={setParams}
-            flags={flags}
-            setFlags={setFlags}
-            file={file}
-            onRun={handleRun}
-            onBack={() => setStep(0)}
+            buttons={buttons} selected={selected} onSelect={handleSelectScript}
+            params={params} setParams={setParams}
+            flags={flags} setFlags={setFlags}
+            file={file} onRun={handleRun} onBack={() => setStep(0)}
           />
         )}
         {step === 2 && (
-          <StepRunning
-            lines={outputLines}
-            isRunning={isRunning}
-          />
+          <StepRunning lines={outputLines} isRunning={isRunning} />
         )}
         {step === 3 && (
           <StepResult
             exitCode={exitCode}
             downloadUrl={downloadUrl}
             outputName={outputName}
+            originalName={originalName}
+            file={file}
+            onContinue={() => setStep(4)}
+            onRunAnother={handleRunAnother}
+            onReset={handleReset}
+          />
+        )}
+        {step === 4 && (
+          <StepDownload
+            downloadUrl={downloadUrl}
+            outputName={outputName}
+            originalName={originalName}
             file={file}
             onRunAnother={handleRunAnother}
             onReset={handleReset}

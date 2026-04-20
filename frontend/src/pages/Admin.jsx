@@ -1,32 +1,32 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import TerminalComponent from "../components/TerminalComponent";
-
+ 
 const API_BASE = "http://localhost:3001/api";
-
+ 
 const PARAM_TYPES = ["text", "number", "password", "color", "select"];
-
+ 
 const DEFAULT_CODE = `#!/bin/bash
 # Argumentos: $1 = ficheiro de entrada, $2 = ficheiro de saída
 # Parâmetros: acede via PARAM_<NOME> (ex: $PARAM_QUALITY)
 INPUT="$1"
 OUTPUT="$2"
-
+ 
 echo "A processar: $ORIGINAL_NAME"
-
+ 
 if [ ! -f "$INPUT" ]; then
   echo "Erro: ficheiro de entrada não encontrado!"
   exit 1
 fi
-
+ 
 # O teu script aqui...
 cp "$INPUT" "$OUTPUT"
-
+ 
 echo "Concluído com sucesso!"
 `;
-
+ 
 // ── Small reusable components ─────────────────────────────────────────────────
-
+ 
 function Badge({ children, color = "var(--cyan)" }) {
   return (
     <span style={{
@@ -36,7 +36,7 @@ function Badge({ children, color = "var(--cyan)" }) {
     }}>{children}</span>
   );
 }
-
+ 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  ScriptList
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -44,14 +44,14 @@ function ScriptList({ scripts, buttons, onLoad, onDelete }) {
   return (
     <div className="card">
       <div className="card-title">Scripts em /scripts ({scripts.length})</div>
-
+ 
       {scripts.length === 0 && (
         <div className="empty-state">
           <div style={{ fontSize: 28, marginBottom: 6 }}>📂</div>
           Nenhum script ainda. Cria o primeiro no editor.
         </div>
       )}
-
+ 
       {scripts.map((filename) => {
         const linked = buttons.filter(b => b.script === filename);
         return (
@@ -66,15 +66,15 @@ function ScriptList({ scripts, buttons, onLoad, onDelete }) {
     </div>
   );
 }
-
+ 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  ParamDefEditor – define params for a button
+//  ParamDefEditor
 // ═══════════════════════════════════════════════════════════════════════════════
 function ParamDefEditor({ params, onChange }) {
   const addParam = () => onChange([...params, { id: "", label: "", type: "text", default: "", required: false, placeholder: "" }]);
   const removeParam = (i) => onChange(params.filter((_, idx) => idx !== i));
   const update = (i, key, val) => onChange(params.map((p, idx) => idx === i ? { ...p, [key]: val } : p));
-
+ 
   return (
     <div>
       {params.map((p, i) => (
@@ -92,7 +92,7 @@ function ParamDefEditor({ params, onChange }) {
             </div>
             <button className="btn-danger" onClick={() => removeParam(i)} style={{ height: 40, alignSelf: "flex-end" }}>✕</button>
           </div>
-
+ 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginTop: 8 }}>
             <div className="form-field" style={{ marginBottom: 0 }}>
               <label className="form-label">Tipo</label>
@@ -111,7 +111,7 @@ function ParamDefEditor({ params, onChange }) {
                 onChange={e => update(i, "placeholder", e.target.value)} />
             </div>
           </div>
-
+ 
           {p.type === "select" && (
             <div className="form-field" style={{ marginTop: 8, marginBottom: 0 }}>
               <label className="form-label">Opções (separadas por vírgula)</label>
@@ -121,14 +121,14 @@ function ParamDefEditor({ params, onChange }) {
                 onChange={e => update(i, "options", e.target.value.split(",").map(s => s.trim()))} />
             </div>
           )}
-
+ 
           <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, cursor: "pointer", fontSize: 12, color: "var(--text-muted)" }}>
             <input type="checkbox" checked={!!p.required} onChange={e => update(i, "required", e.target.checked)} />
             Obrigatório
           </label>
         </div>
       ))}
-
+ 
       <button
         onClick={addParam}
         style={{
@@ -146,15 +146,15 @@ function ParamDefEditor({ params, onChange }) {
     </div>
   );
 }
-
+ 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  FlagDefEditor – define flags for a button
+//  FlagDefEditor
 // ═══════════════════════════════════════════════════════════════════════════════
 function FlagDefEditor({ flags, onChange }) {
   const add = () => onChange([...flags, { id: "", label: "--flag", description: "" }]);
   const remove = (i) => onChange(flags.filter((_, idx) => idx !== i));
   const update = (i, k, v) => onChange(flags.map((f, idx) => idx === i ? { ...f, [k]: v } : f));
-
+ 
   return (
     <div>
       {flags.map((f, i) => (
@@ -195,28 +195,28 @@ function FlagDefEditor({ flags, onChange }) {
     </div>
   );
 }
-
+ 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  ButtonManager – create / edit buttons
+//  ButtonManager
 // ═══════════════════════════════════════════════════════════════════════════════
 function ButtonManager({ scripts, buttons, onRefresh }) {
-  const [editing, setEditing] = useState(null); // null = new
+  const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: "", script: "", description: "", params: [], flags: [] });
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
-
+ 
   const openNew = () => {
     setEditing(null);
     setForm({ name: "", script: scripts[0] || "", description: "", params: [], flags: [] });
     setShowForm(true);
   };
-
+ 
   const openEdit = (btn) => {
     setEditing(btn.id);
     setForm({ name: btn.name, script: btn.script, description: btn.description || "", params: btn.params || [], flags: btn.flags || [] });
     setShowForm(true);
   };
-
+ 
   const handleSave = async () => {
     if (!form.name.trim() || !form.script) return;
     setSaving(true);
@@ -230,16 +230,15 @@ function ButtonManager({ scripts, buttons, onRefresh }) {
     } catch { /* ignore */ }
     setSaving(false);
   };
-
+ 
   const handleDelete = async (id) => {
     if (!window.confirm("Apagar este botão?")) return;
     await axios.delete(`${API_BASE}/buttons/${id}`);
     onRefresh();
   };
-
+ 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {/* Button list */}
       <div className="card">
         <div className="section-header">
           <div className="card-title" style={{ marginBottom: 0 }}>
@@ -249,11 +248,11 @@ function ButtonManager({ scripts, buttons, onRefresh }) {
             + Novo botão
           </button>
         </div>
-
+ 
         {buttons.length === 0 && (
           <div className="empty-state">Sem botões. Cria o primeiro.</div>
         )}
-
+ 
         {buttons.map(btn => (
           <div key={btn.id} className="button-item">
             <div style={{ flex: 1 }}>
@@ -276,8 +275,7 @@ function ButtonManager({ scripts, buttons, onRefresh }) {
           </div>
         ))}
       </div>
-
-      {/* New / Edit form */}
+ 
       {showForm && (
         <div className="card anim-slide-up">
           <div className="section-header">
@@ -286,13 +284,13 @@ function ButtonManager({ scripts, buttons, onRefresh }) {
             </div>
             <button className="btn-ghost" onClick={() => setShowForm(false)}>✕ Fechar</button>
           </div>
-
+ 
           <div className="form-field">
             <label className="form-label">Nome do botão</label>
             <input className="form-input" placeholder="ex: Comprimir Imagem"
               value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
           </div>
-
+ 
           <div className="form-field">
             <label className="form-label">Script</label>
             <select className="form-select"
@@ -302,25 +300,23 @@ function ButtonManager({ scripts, buttons, onRefresh }) {
               {scripts.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
-
+ 
           <div className="form-field">
             <label className="form-label">Descrição (opcional)</label>
             <input className="form-input" placeholder="O que faz este script?"
               value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} />
           </div>
-
-          {/* Params */}
+ 
           <div style={{ marginBottom: 16 }}>
             <div className="card-title" style={{ marginBottom: 10 }}>Parâmetros de configuração</div>
             <ParamDefEditor params={form.params} onChange={p => setForm(prev => ({ ...prev, params: p }))} />
           </div>
-
-          {/* Flags */}
+ 
           <div style={{ marginBottom: 16 }}>
             <div className="card-title" style={{ marginBottom: 10 }}>Flags opcionais</div>
             <FlagDefEditor flags={form.flags} onChange={f => setForm(prev => ({ ...prev, flags: f }))} />
           </div>
-
+ 
           <button
             className="btn-save"
             onClick={handleSave}
@@ -334,28 +330,32 @@ function ButtonManager({ scripts, buttons, onRefresh }) {
     </div>
   );
 }
-
+ 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  Admin – main page
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function Admin() {
-  const [adminTab, setAdminTab]       = useState("editor");
-  const [scripts, setScripts]         = useState([]);
-  const [buttons, setButtons]         = useState([]);
-  const [filename, setFilename]       = useState("meu_script.sh");
-  const [code, setCode]               = useState(DEFAULT_CODE);
-  const [saveStatus, setSaveStatus]   = useState(""); // "" | "saved" | "error"
+  const [adminTab, setAdminTab]     = useState("editor");
+  const [scripts, setScripts]       = useState([]);
+  const [buttons, setButtons]       = useState([]);
+  const [filename, setFilename]     = useState("meu_script.sh");
+  const [code, setCode]             = useState(DEFAULT_CODE);
+  const [saveStatus, setSaveStatus] = useState(""); // "" | "saved" | "error"
+ 
+  // Download state — set when test-done arrives with a file
+  const [testResult, setTestResult] = useState(null); // { downloadUrl, outputName } | null
+ 
   const termRef = useRef(null);
-
+ 
   useEffect(() => { fetchScripts(); fetchButtons(); }, []);
-
+ 
   const fetchScripts = async () => {
     try { setScripts((await axios.get(`${API_BASE}/scripts`)).data); } catch { /* ignore */ }
   };
   const fetchButtons = async () => {
     try { setButtons((await axios.get(`${API_BASE}/buttons`)).data); } catch { /* ignore */ }
   };
-
+ 
   const handleSave = async () => {
     try {
       const safe = filename.endsWith(".sh") ? filename : filename + ".sh";
@@ -365,9 +365,10 @@ export default function Admin() {
     } catch { setSaveStatus("error"); }
     setTimeout(() => setSaveStatus(""), 3000);
   };
-
+ 
   const handleTest = async () => {
-    // Save first, then test
+    // Clear previous result before each new test
+    setTestResult(null);
     try {
       const safe = filename.endsWith(".sh") ? filename : filename + ".sh";
       await axios.post(`${API_BASE}/scripts`, { filename: safe, code });
@@ -375,7 +376,17 @@ export default function Admin() {
       termRef.current?.runTest(safe);
     } catch { /* ignore */ }
   };
-
+ 
+  // Called by TerminalComponent when socket emits "test-done"
+  const handleTestDone = (payload) => {
+    if (payload.exitCode === 0 && payload.downloadUrl) {
+      setTestResult({
+        downloadUrl: payload.downloadUrl,
+        outputName:  payload.outputName,
+      });
+    }
+  };
+ 
   const handleLoad = async (fname) => {
     try {
       const res = await axios.get(`${API_BASE}/scripts/${fname}`);
@@ -384,13 +395,13 @@ export default function Admin() {
       setAdminTab("editor");
     } catch { /* ignore */ }
   };
-
+ 
   const handleDeleteScript = async (fname) => {
     if (!window.confirm(`Apagar ${fname}?`)) return;
     await axios.delete(`${API_BASE}/scripts/${fname}`);
     fetchScripts();
   };
-
+ 
   return (
     <div className="admin-wrap">
       <div className="admin-tabs">
@@ -404,13 +415,13 @@ export default function Admin() {
           ⬡ Botões ({buttons.length})
         </button>
       </div>
-
+ 
       {/* EDITOR TAB */}
       {adminTab === "editor" && (
         <div className="admin-layout">
           {/* Left: editor + terminal */}
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-
+ 
             {/* Editor */}
             <div className="card">
               <div className="editor-topbar">
@@ -424,14 +435,14 @@ export default function Admin() {
                   spellCheck={false}
                 />
               </div>
-
+ 
               <textarea
                 className="code-editor"
                 value={code}
                 onChange={e => setCode(e.target.value)}
                 spellCheck={false}
               />
-
+ 
               <div className="editor-actions">
                 <button className="btn-save" onClick={handleSave}>💾 Guardar</button>
                 <button className="btn-test" onClick={handleTest}>▶ Testar</button>
@@ -439,7 +450,7 @@ export default function Admin() {
                 {saveStatus === "error"  && <span className="badge-err">✗ Erro</span>}
               </div>
             </div>
-
+ 
             {/* Terminal */}
             <div className="terminal-wrap">
               <div className="terminal-bar">
@@ -449,11 +460,39 @@ export default function Admin() {
                   <div className="editor-dot" style={{ width: 10, height: 10, borderRadius: "50%", background: "#22c55e" }} />
                 </div>
                 <span className="terminal-bar-title">bash — teste de script</span>
+ 
+                {/* Download button — appears only after a successful test */}
+                {testResult && (
+                  <a
+                    href={`http://localhost:3001${testResult.downloadUrl}`}
+                    download={testResult.outputName}
+                    style={{
+                      marginLeft: "auto",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "4px 12px",
+                      borderRadius: 6,
+                      background: "#15803d",
+                      color: "#fff",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      textDecoration: "none",
+                      fontFamily: "Outfit, sans-serif",
+                      whiteSpace: "nowrap",
+                      transition: "background 0.2s",
+                    }}
+                    onMouseEnter={e => e.currentTarget.style.background = "#166534"}
+                    onMouseLeave={e => e.currentTarget.style.background = "#15803d"}
+                  >
+                    ⬇ Descarregar output
+                  </a>
+                )}
               </div>
-              <TerminalComponent ref={termRef} />
+              <TerminalComponent ref={termRef} onTestDone={handleTestDone} />
             </div>
           </div>
-
+ 
           {/* Right: quick script list */}
           <div>
             <ScriptList
@@ -465,7 +504,7 @@ export default function Admin() {
           </div>
         </div>
       )}
-
+ 
       {/* SCRIPTS TAB */}
       {adminTab === "scripts" && (
         <ScriptList
@@ -475,7 +514,7 @@ export default function Admin() {
           onDelete={handleDeleteScript}
         />
       )}
-
+ 
       {/* BUTTONS TAB */}
       {adminTab === "buttons" && (
         <ButtonManager

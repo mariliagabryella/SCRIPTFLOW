@@ -2,11 +2,7 @@
 # $1 = input, $2 = output
 
 INPUT="$1"
-OUTPUT=""
-
-
-
-
+OUTPUT="$2"
 
 echo "🔄 A processar ficheiro: $INPUT"
 
@@ -19,12 +15,10 @@ fi
 echo "📥 Conteúdo original:"
 cat "$INPUT"
 
-# Converter para maiúsculas
-cat "$INPUT" | tr '[:lower:]' '[:upper:]' > "$OUTPUT"
+# Converter para MAIÚSCULAS
+tr '[:lower:]' '[:upper:]' < "$INPUT" > "$OUTPUT"
 
 echo "📤 Conteúdo convertido:"
 cat "$OUTPUT"
-
-
 
 echo "✅ Concluído! Ficheiro guardado em: $OUTPUT"

@@ -65,8 +65,7 @@ app.delete("/api/scripts/:filename", (req, res) => {
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  BUTTONS API  (button = named shortcut to a script, visible on home page)
-//  Each button can define params and flags that the user fills before running.
+//  BUTTONS API
 // ══════════════════════════════════════════════════════════════════════════════
 
 app.get("/api/buttons", (_req, res) => res.json(loadButtons()));
@@ -79,9 +78,7 @@ app.post("/api/buttons", (req, res) => {
   const buttons = loadButtons();
   const idx = buttons.findIndex(b => b.id === id);
   const btn = {
-    id,
-    name,
-    script,
+    id, name, script,
     description: description || "",
     params:  Array.isArray(params)  ? params  : [],
     flags:   Array.isArray(flags)   ? flags   : [],
@@ -99,7 +96,7 @@ app.delete("/api/buttons/:id", (req, res) => {
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  UPLOAD  (store file in tmp/, return token)
+//  UPLOAD
 // ══════════════════════════════════════════════════════════════════════════════
 
 app.post("/api/upload", upload.single("file"), (req, res) => {
@@ -147,14 +144,15 @@ io.on("connection", (socket) => {
       return;
     }
 
-    // Build output path in outputs/ (preserve original extension)
+    // Output file keeps the original filename so the download has a friendly name
     const ts         = Date.now();
-    const ext        = path.extname(originalName || "result") || ".out";
-    const baseName   = path.basename(originalName || "result", ext);
-    const outputName = `${baseName}_${ts}${ext}`;
+    const ext        = path.extname(originalName || "resultado") || ".out";
+    const baseName   = path.basename(originalName || "resultado", ext);
+    // Sanitize: remove chars unsafe for filenames
+    const safeBase   = baseName.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const outputName = `${safeBase}_resultado_${ts}${ext}`;
     const outputFile = path.join(OUTPUTS_DIR, outputName);
 
-    // Env vars: PARAM_<KEY> for each param, plus helpers
     const envVars = {
       ORIGINAL_NAME: originalName || "file",
       OUTPUT_FILE:   outputFile,
@@ -165,7 +163,6 @@ io.on("connection", (socket) => {
       });
     }
 
-    // Extra CLI args from active flags
     const extraArgs = Array.isArray(flags) ? flags : [];
 
     socket.emit("output", `\x1b[36m▶ ${button.name}\x1b[0m\r\n`);
@@ -181,17 +178,16 @@ io.on("connection", (socket) => {
       envVars,
       (data) => socket.emit("output", data),
       (exitCode) => {
-        // Clean up tmp input
         try { fs.unlinkSync(inputFile); } catch { /* ignore */ }
 
         if (exitCode === 0) {
           socket.emit("output", "\r\n\x1b[32m✔ Concluído com sucesso\x1b[0m\r\n");
           const exists = fs.existsSync(outputFile);
           socket.emit("script-done", {
-            exitCode: 0,
+            exitCode:     0,
             downloadUrl:  exists ? `/api/download/${outputName}` : null,
             outputName:   exists ? outputName : null,
-            originalName: originalName,
+            originalName: originalName,   // ← sent back so frontend shows original name
           });
         } else {
           socket.emit("output", `\r\n\x1b[31m✗ Terminou com erro (código ${exitCode})\x1b[0m\r\n`);
@@ -201,17 +197,21 @@ io.on("connection", (socket) => {
     );
   });
 
-  // ── ADMIN PAGE: test a script with dummy input ─────────────────────────────
+  // ── ADMIN PAGE: test a script ──────────────────────────────────────────────
   socket.on("run-test", ({ filename, inputContent, params, flags }) => {
     const scriptPath = path.join(SCRIPTS_DIR, path.basename(filename));
     if (!fs.existsSync(scriptPath)) {
       socket.emit("output", `\r\n\x1b[31m❌ Script não encontrado: ${filename}\x1b[0m\r\n`);
+      socket.emit("test-done", { exitCode: 1 });
       return;
     }
 
     const ts         = Date.now();
-    const inputFile  = path.join(TMP_DIR, `test_in_${ts}.txt`);
-    const outputFile = path.join(TMP_DIR, `test_out_${ts}.txt`);
+    const baseName   = path.basename(filename, ".sh");
+    const outputName = `test_${baseName}_${ts}.txt`;
+    const inputFile  = path.join(TMP_DIR,     `test_in_${ts}.txt`);
+    const outputFile = path.join(OUTPUTS_DIR, outputName);
+
     fs.writeFileSync(inputFile, inputContent || "linha1\nlinha2\nlinha3\n");
 
     const envVars = { ORIGINAL_NAME: "test_input.txt", OUTPUT_FILE: outputFile };
@@ -232,19 +232,28 @@ io.on("connection", (socket) => {
       envVars,
       (data) => socket.emit("output", data),
       (exitCode) => {
+        try { fs.unlinkSync(inputFile); } catch { /* ignore */ }
+
         if (exitCode === 0) {
           socket.emit("output", "\r\n\x1b[32m✔ Script concluído\x1b[0m\r\n");
-          if (fs.existsSync(outputFile)) {
+
+          const exists = fs.existsSync(outputFile);
+          if (exists) {
             try {
               const content = fs.readFileSync(outputFile, "utf8");
               socket.emit("output", `\r\n\x1b[33m── output ──\x1b[0m\r\n${content}\r\n\x1b[33m────────────\x1b[0m\r\n`);
             } catch { /* ignore */ }
           }
+
+          socket.emit("test-done", {
+            exitCode: 0,
+            downloadUrl:  exists ? `/api/download/${outputName}` : null,
+            outputName:   exists ? outputName : null,
+          });
         } else {
           socket.emit("output", `\r\n\x1b[31m✗ Erro (código ${exitCode})\x1b[0m\r\n`);
+          socket.emit("test-done", { exitCode });
         }
-        try { fs.unlinkSync(inputFile);  } catch { /* ignore */ }
-        try { fs.unlinkSync(outputFile); } catch { /* ignore */ }
       }
     );
   });

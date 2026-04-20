@@ -1,25 +1,29 @@
-
-
 import React, { useEffect, useRef, forwardRef, useImperativeHandle, useCallback } from "react";
 import { Terminal } from "xterm";
 import { FitAddon } from "xterm-addon-fit";
 import "xterm/css/xterm.css";
 import { io } from "socket.io-client";
- 
-const TerminalComponent = forwardRef((_props, ref) => {
+
+// Props:
+//   onTestDone({ exitCode, downloadUrl, outputName }) — called when run-test finishes
+const TerminalComponent = forwardRef(({ onTestDone }, ref) => {
   const containerRef   = useRef(null);
   const socketRef      = useRef(null);
   const termRef        = useRef(null);
   const fitAddonRef    = useRef(null);
-  const initializedRef = useRef(false); // guard: init only once
- 
+  const initializedRef = useRef(false);
+  const onTestDoneRef  = useRef(onTestDone); // keep latest callback without re-init
+
+  // Keep ref in sync without triggering effects
+  useEffect(() => { onTestDoneRef.current = onTestDone; }, [onTestDone]);
+
   // ── helpers ────────────────────────────────────────────────────────────
   const safeFit = useCallback(() => {
     const el = containerRef.current;
     if (!el || el.offsetWidth === 0 || el.offsetHeight === 0) return;
     fitAddonRef.current?.fit();
   }, []);
- 
+
   // ── imperative API exposed to Admin ────────────────────────────────────
   useImperativeHandle(ref, () => ({
     runTest(filename, params = {}, flags = []) {
@@ -28,15 +32,15 @@ const TerminalComponent = forwardRef((_props, ref) => {
       socketRef.current.emit("run-test", { filename, params, flags });
     },
   }));
- 
+
   // ── init xterm (called only when container has real dimensions) ─────────
   const initTerminal = useCallback(() => {
     if (initializedRef.current) return;
     initializedRef.current = true;
- 
+
     const socket = io("http://localhost:3001");
     socketRef.current = socket;
- 
+
     const term = new Terminal({
       cursorBlink:       true,
       disableStdin:      true,
@@ -60,66 +64,58 @@ const TerminalComponent = forwardRef((_props, ref) => {
       scrollback:        2000,
       allowTransparency: true,
     });
- 
+
     const fitAddon = new FitAddon();
     fitAddonRef.current = fitAddon;
     term.loadAddon(fitAddon);
     term.open(containerRef.current);
     termRef.current = term;
- 
-    // container is guaranteed visible here — safe to fit immediately
+
     fitAddon.fit();
     socket.emit("resize", { cols: term.cols, rows: term.rows });
- 
+
     term.writeln("\x1b[36m── Terminal de teste ──────────────────────────────\x1b[0m");
     term.writeln('\x1b[90mCarrega "Testar" no editor para executar o script.\x1b[0m');
     term.writeln("");
- 
+
     socket.on("output", (data) => term.write(data));
+
+    // Forward test-done to parent via callback
+    socket.on("test-done", (payload) => {
+      onTestDoneRef.current?.(payload);
+    });
   }, []);
- 
+
   // ── main effect ─────────────────────────────────────────────────────────
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
- 
-    // IntersectionObserver — fires when the element enters the viewport/
-    // becomes visible (e.g. user switches to the "editar script" tab)
+
     const intersectionObs = new IntersectionObserver(
       (entries) => {
         if (entries[0].isIntersecting) {
-          requestAnimationFrame(() => {
-            initTerminal();
-            safeFit();
-          });
+          requestAnimationFrame(() => { initTerminal(); safeFit(); });
         }
       },
       { threshold: 0 }
     );
     intersectionObs.observe(el);
- 
-    // ResizeObserver — re-fits whenever the container changes size
+
     const resizeObs = new ResizeObserver(() => safeFit());
     resizeObs.observe(el);
- 
+
     const onWindowResize = () => {
       safeFit();
       const term   = termRef.current;
       const socket = socketRef.current;
-      if (term && socket) {
-        socket.emit("resize", { cols: term.cols, rows: term.rows });
-      }
+      if (term && socket) socket.emit("resize", { cols: term.cols, rows: term.rows });
     };
     window.addEventListener("resize", onWindowResize);
- 
-    // If the element already has dimensions on mount, init right away
+
     if (el.offsetWidth > 0 && el.offsetHeight > 0) {
-      requestAnimationFrame(() => {
-        initTerminal();
-        safeFit();
-      });
+      requestAnimationFrame(() => { initTerminal(); safeFit(); });
     }
- 
+
     return () => {
       window.removeEventListener("resize", onWindowResize);
       intersectionObs.disconnect();
@@ -128,14 +124,11 @@ const TerminalComponent = forwardRef((_props, ref) => {
       termRef.current?.dispose();
     };
   }, [initTerminal, safeFit]);
- 
+
   return (
-    <div
-      ref={containerRef}
-      style={{ width: "100%", minHeight: "220px" }}
-    />
+    <div ref={containerRef} style={{ width: "100%", minHeight: "220px" }} />
   );
 });
- 
+
 TerminalComponent.displayName = "TerminalComponent";
 export default TerminalComponent;
