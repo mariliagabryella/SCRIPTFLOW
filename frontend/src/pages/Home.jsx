@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { io } from "socket.io-client";
-import axios from "axios";
+import { API_BASE_URL, SOCKET_URL } from "../config";
 
-const API_BASE = "http://localhost:3001/api";
+// Alias local para não ter de mudar o resto do código
+const API_BASE = API_BASE_URL;
 
 // ── 5 steps ────────────────────────────────────────────────────────────────────
 const STEPS = ["Ficheiro", "Script", "Executar", "Resultado", "Download"];
@@ -400,7 +401,7 @@ function StepDownload({ downloadUrl, outputName, originalName, file, onRunAnothe
 
         {/* Big download button */}
         <a
-          href={`http://localhost:3001${downloadUrl}`}
+          href={`${SOCKET_URL}${downloadUrl}`}
           download={friendlyName}
           style={{ textDecoration: "none", width: "100%" }}
           onClick={() => setDownloaded(true)}
@@ -519,15 +520,16 @@ export default function Home() {
 
   useEffect(() => {
     // Buscar scripts disponíveis
-    axios.get(`${API_BASE}/buttons`)
-      .then(r => setButtons(r.data))
+    fetch(`${API_BASE}/buttons`)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(data => setButtons(data))
       .catch(err => console.error("[ScriptFlow] Erro ao carregar scripts:", err));
 
     // ── FIX: criar socket apenas uma vez ────────────────────────────────────
     if (socketInit.current) return;
     socketInit.current = true;
 
-    const socket = io("http://localhost:3001", {
+    const socket = io(SOCKET_URL, {
       reconnection: true,
       reconnectionAttempts: 5,
       reconnectionDelay: 1000,
@@ -579,10 +581,27 @@ export default function Home() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await axios.post(`${API_BASE}/upload`, form, {
-        onUploadProgress: (e) => setUploadProgress(Math.round((e.loaded * 100) / e.total)),
+
+      // fetch nativo com progresso via XMLHttpRequest
+      const token = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `${API_BASE}/upload`);
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable)
+            setUploadProgress(Math.round((e.loaded * 100) / e.total));
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(JSON.parse(xhr.responseText).token);
+          } else {
+            reject(new Error(`HTTP ${xhr.status}`));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error"));
+        xhr.send(form);
       });
-      setFileToken(res.data.token);
+
+      setFileToken(token);
       setStep(1);
     } catch (err) {
       console.error("[ScriptFlow] Erro no upload:", err);
@@ -648,7 +667,38 @@ export default function Home() {
   return (
     <div className="home-wrap">
       <div className="home-header">
-        <h1 className="home-title">ScriptFlow</h1>
+        <svg width="72" height="72" viewBox="0 0 680 680" xmlns="http://www.w3.org/2000/svg" aria-label="ScriptFlow">
+          <style>{`
+            .sf-outer { fill: #0d1f35; }
+            .sf-inner { fill: #0a1628; }
+            .sf-lf { fill: #1a3a5c; }
+            .sf-lc { fill: #06b6d4; }
+            .sf-ld { fill: #0e4a6a; }
+          `}</style>
+          <g transform="translate(340,340)">
+            <circle r="260" className="sf-outer"/>
+            <circle r="259" fill="none" stroke="#1a3352" strokeWidth="2"/>
+            <path d="M 0,-259 A 259,259 0 0,1 183,-183" fill="none" stroke="#06b6d4" strokeWidth="2.5" strokeLinecap="round"/>
+            <path d="M 0,259 A 259,259 0 0,1 -183,183" fill="none" stroke="#0e5a72" strokeWidth="2.5" strokeLinecap="round"/>
+            <rect x="-175" y="-175" width="350" height="350" rx="40" className="sf-inner"/>
+            <rect x="-175" y="-175" width="350" height="350" rx="40" fill="none" stroke="#1a3352" strokeWidth="1.5"/>
+            <circle cx="-140" cy="-140" r="8" fill="#ef4444" opacity="0.9"/>
+            <circle cx="-115" cy="-140" r="8" fill="#fbbf24" opacity="0.9"/>
+            <circle cx="-90"  cy="-140" r="8" fill="#22c55e" opacity="0.9"/>
+            <line x1="-175" y1="-115" x2="175" y2="-115" stroke="#1a3352" strokeWidth="1"/>
+            <text x="-135" y="-55" fontFamily="'JetBrains Mono', monospace" fontSize="52" fontWeight="700" fill="#06b6d4">{">"}</text>
+            <rect x="-62" y="-93" width="28" height="44" rx="4" fill="#06b6d4" opacity="0.85"/>
+            <rect x="-135" y="-28" width="220" height="10" rx="5" className="sf-lf"/>
+            <rect x="-135" y="-28" width="110" height="10" rx="5" className="sf-lc"/>
+            <rect x="-135" y="2"   width="190" height="10" rx="5" className="sf-lf"/>
+            <rect x="-135" y="2"   width="60"  height="10" rx="5" className="sf-ld"/>
+            <rect x="-105" y="32"  width="150" height="10" rx="5" className="sf-lf"/>
+            <rect x="-105" y="32"  width="90"  height="10" rx="5" className="sf-lc" opacity="0.5"/>
+            <rect x="-135" y="62"  width="200" height="10" rx="5" className="sf-lf"/>
+            <rect x="-135" y="92"  width="120" height="10" rx="5" className="sf-lf"/>
+            <circle cx="130" cy="140" r="9" fill="#22c55e"/>
+          </g>
+        </svg>
         <p className="home-subtitle">Executa scripts Linux de forma visual, sem linha de comandos</p>
       </div>
 

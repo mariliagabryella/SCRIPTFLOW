@@ -1,0 +1,7 @@
+Palavras: 3
+Linhas: 3
+Caracteres: 21
+
+linha1
+linha2
+linha3

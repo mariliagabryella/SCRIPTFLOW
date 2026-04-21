@@ -6,5 +6,28 @@
     "description": "dei9xa as letras maiusculas",
     "params": [],
     "flags": []
+  },
+  {
+    "id": "1776768336210",
+    "name": "contar palavras",
+    "script": "cont.sh",
+    "description": "",
+    "params": [
+      {
+        "id": "",
+        "label": "",
+        "type": "text",
+        "default": "",
+        "required": false,
+        "placeholder": ""
+      }
+    ],
+    "flags": [
+      {
+        "id": "",
+        "label": "--flag",
+        "description": ""
+      }
+    ]
   }
 ]

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import axios from "axios";
+import { API_BASE_URL } from "../config";
 
-const API_BASE = "http://localhost:3001/api";
+const API_BASE = API_BASE_URL;
 
 export default function LinkScriptButton({ filename, refreshButtons }) {
   const [newName, setNewName] = useState("");
@@ -16,10 +16,10 @@ export default function LinkScriptButton({ filename, refreshButtons }) {
     const safeName = filename.endsWith(".sh") ? filename : `${filename}.sh`;
 
     try {
-      await axios.post(`${API_BASE}/buttons`, {
-        id: Date.now().toString(),
-        name: newName,
-        script: safeName,
+      await fetch(`${API_BASE}/buttons`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: Date.now().toString(), name: newName, script: safeName }),
       });
 
       setStatus(`Botão "${newName}" criado!`);

@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
-import axios from "axios";
 import TerminalComponent from "../components/TerminalComponent";
- 
-const API_BASE = "http://localhost:3001/api";
+import { API_BASE_URL, SOCKET_URL } from "../config";
+import "./admin.css";
+
+const API_BASE = API_BASE_URL;
+
  
 const PARAM_TYPES = ["text", "number", "password", "color", "select"];
  
@@ -221,9 +223,10 @@ function ButtonManager({ scripts, buttons, onRefresh }) {
     if (!form.name.trim() || !form.script) return;
     setSaving(true);
     try {
-      await axios.post(`${API_BASE}/buttons`, {
-        id: editing || Date.now().toString(),
-        ...form,
+      await fetch(`${API_BASE}/buttons`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: editing || Date.now().toString(), ...form }),
       });
       setShowForm(false);
       onRefresh();
@@ -233,7 +236,7 @@ function ButtonManager({ scripts, buttons, onRefresh }) {
  
   const handleDelete = async (id) => {
     if (!window.confirm("Apagar este botão?")) return;
-    await axios.delete(`${API_BASE}/buttons/${id}`);
+    await fetch(`${API_BASE}/buttons/${id}`, { method: "DELETE" });
     onRefresh();
   };
  
@@ -350,28 +353,41 @@ export default function Admin() {
   useEffect(() => { fetchScripts(); fetchButtons(); }, []);
  
   const fetchScripts = async () => {
-    try { setScripts((await axios.get(`${API_BASE}/scripts`)).data); } catch { /* ignore */ }
+    try {
+      const r = await fetch(`${API_BASE}/scripts`);
+      if (r.ok) setScripts(await r.json());
+    } catch { /* ignore */ }
   };
   const fetchButtons = async () => {
-    try { setButtons((await axios.get(`${API_BASE}/buttons`)).data); } catch { /* ignore */ }
+    try {
+      const r = await fetch(`${API_BASE}/buttons`);
+      if (r.ok) setButtons(await r.json());
+    } catch { /* ignore */ }
   };
  
   const handleSave = async () => {
     try {
       const safe = filename.endsWith(".sh") ? filename : filename + ".sh";
-      await axios.post(`${API_BASE}/scripts`, { filename: safe, code });
-      setSaveStatus("saved");
-      fetchScripts();
+      const r = await fetch(`${API_BASE}/scripts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: safe, code }),
+      });
+      if (r.ok) { setSaveStatus("saved"); fetchScripts(); }
+      else setSaveStatus("error");
     } catch { setSaveStatus("error"); }
     setTimeout(() => setSaveStatus(""), 3000);
   };
  
   const handleTest = async () => {
-    // Clear previous result before each new test
     setTestResult(null);
     try {
       const safe = filename.endsWith(".sh") ? filename : filename + ".sh";
-      await axios.post(`${API_BASE}/scripts`, { filename: safe, code });
+      await fetch(`${API_BASE}/scripts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: safe, code }),
+      });
       fetchScripts();
       termRef.current?.runTest(safe);
     } catch { /* ignore */ }
@@ -389,16 +405,19 @@ export default function Admin() {
  
   const handleLoad = async (fname) => {
     try {
-      const res = await axios.get(`${API_BASE}/scripts/${fname}`);
-      setFilename(res.data.filename);
-      setCode(res.data.code);
-      setAdminTab("editor");
+      const r = await fetch(`${API_BASE}/scripts/${fname}`);
+      if (r.ok) {
+        const data = await r.json();
+        setFilename(data.filename);
+        setCode(data.code);
+        setAdminTab("editor");
+      }
     } catch { /* ignore */ }
   };
  
   const handleDeleteScript = async (fname) => {
     if (!window.confirm(`Apagar ${fname}?`)) return;
-    await axios.delete(`${API_BASE}/scripts/${fname}`);
+    await fetch(`${API_BASE}/scripts/${fname}`, { method: "DELETE" });
     fetchScripts();
   };
  
@@ -420,7 +439,7 @@ export default function Admin() {
       {adminTab === "editor" && (
         <div className="admin-layout">
           {/* Left: editor + terminal */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div className="admin-layout-left">
  
             {/* Editor */}
             <div className="card">
@@ -464,7 +483,7 @@ export default function Admin() {
                 {/* Download button — appears only after a successful test */}
                 {testResult && (
                   <a
-                    href={`http://localhost:3001${testResult.downloadUrl}`}
+                    href={`${SOCKET_URL}${testResult.downloadUrl}`}
                     download={testResult.outputName}
                     style={{
                       marginLeft: "auto",
@@ -494,7 +513,7 @@ export default function Admin() {
           </div>
  
           {/* Right: quick script list */}
-          <div>
+          <div className="admin-layout-right">
             <ScriptList
               scripts={scripts}
               buttons={buttons}
@@ -507,21 +526,25 @@ export default function Admin() {
  
       {/* SCRIPTS TAB */}
       {adminTab === "scripts" && (
-        <ScriptList
-          scripts={scripts}
-          buttons={buttons}
-          onLoad={handleLoad}
-          onDelete={handleDeleteScript}
-        />
+        <div className="admin-content">
+          <ScriptList
+            scripts={scripts}
+            buttons={buttons}
+            onLoad={handleLoad}
+            onDelete={handleDeleteScript}
+          />
+        </div>
       )}
- 
+
       {/* BUTTONS TAB */}
       {adminTab === "buttons" && (
-        <ButtonManager
-          scripts={scripts}
-          buttons={buttons}
-          onRefresh={() => { fetchButtons(); fetchScripts(); }}
-        />
+        <div className="admin-content">
+          <ButtonManager
+            scripts={scripts}
+            buttons={buttons}
+            onRefresh={() => { fetchButtons(); fetchScripts(); }}
+          />
+        </div>
       )}
     </div>
   );
