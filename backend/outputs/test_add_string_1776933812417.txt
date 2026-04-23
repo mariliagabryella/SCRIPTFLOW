@@ -1,0 +1,7 @@
+--- RESULTADO DO SCRIPT ---
+Data: Thu 23 Apr 2026 09:43:32 AM WEST
+Mensagem: ESTOU DENTRO
+Conteúdo original em baixo:
+linha1
+linha2
+linha3

@@ -6,10 +6,45 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { runScript } from "./terminal.js";
+import dotenv from "dotenv";
+dotenv.config();
+
+// ─── Auth (cookie-based) ──────────────────────────────────────────────────────
+const COOKIE_NAME = "sf_session";
+
+function requireAuth(req, res, next) {
+  if (req.path === "/login" && req.method === "POST") return next();
+  const cookie = req.headers.cookie || "";
+  const match  = cookie.split(";").map(c => c.trim()).find(c => c.startsWith(COOKIE_NAME + "="));
+  const value  = match ? match.split("=")[1] : null;
+  if (!value || value !== process.env.APP_PASSWORD) {
+    return res.status(401).json({ error: "Não autorizado." });
+  }
+  next();
+}
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
+
+// ─── Login ─────────────────────────────────────────────────────────────────────
+app.post("/api/login", (req, res) => {
+  const { password } = req.body;
+  const expected = process.env.APP_PASSWORD;
+  if (!expected) return res.status(500).json({ error: "APP_PASSWORD não definida." });
+  if (password !== expected) return res.status(401).json({ error: "Senha incorreta." });
+  // Define cookie que dura 7 dias
+  res.setHeader("Set-Cookie", `${COOKIE_NAME}=${password}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
+  res.json({ ok: true });
+});
+
+app.post("/api/logout", (_req, res) => {
+  res.setHeader("Set-Cookie", `${COOKIE_NAME}=; Path=/; Max-Age=0`);
+  res.json({ ok: true });
+});
+
+// Protege todas as rotas /api/* exceto /api/login
+app.use("/api", requireAuth);
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });

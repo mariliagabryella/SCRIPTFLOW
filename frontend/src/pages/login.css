@@ -1,0 +1,130 @@
+/* ── Login page ─────────────────────────────────────────────────────────────── */
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #080e1a;
+  padding: 24px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 380px;
+  background: #0d1525;
+  border: 1px solid #1e2d45;
+  border-radius: 20px;
+  padding: 40px 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 0 60px rgba(6,182,212,0.06);
+  animation: loginIn 0.3s ease;
+}
+
+@keyframes loginIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.login-logo {
+  margin-bottom: 12px;
+}
+
+.login-title {
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: #dce8f5;
+  letter-spacing: -0.01em;
+}
+
+.login-sub {
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 13px;
+  color: #5a7a99;
+  margin-bottom: 20px;
+}
+
+.login-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-input {
+  width: 100%;
+  padding: 12px 14px;
+  background: #080e1a;
+  border: 1px solid #1e2d45;
+  border-radius: 10px;
+  color: #dce8f5;
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+}
+
+.login-input:focus {
+  border-color: #06b6d4;
+  box-shadow: 0 0 0 3px rgba(6,182,212,0.12);
+}
+
+.login-input::placeholder { color: #3a5470; }
+
+.login-input-error {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 3px rgba(239,68,68,0.1) !important;
+}
+
+.login-error {
+  font-size: 12px;
+  color: #ef4444;
+  padding-left: 2px;
+}
+
+.login-btn {
+  width: 100%;
+  padding: 13px;
+  background: #06b6d4;
+  border: none;
+  border-radius: 10px;
+  color: #080e1a;
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  letter-spacing: 0.01em;
+}
+
+.login-btn:hover:not(:disabled) { background: #22d3ee; }
+.login-btn:active:not(:disabled) { transform: scale(0.98); }
+.login-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.login-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(8,14,26,0.3);
+  border-top-color: #080e1a;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

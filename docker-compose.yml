@@ -1,0 +1,31 @@
+services:
+
+  backend:
+    build: ./backend
+    container_name: scriptflow-backend
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      # Scripts bash persistem mesmo após rebuild
+      - ./backend/scripts:/app/scripts
+      # Uploads e ficheiros temporários
+      - ./backend/uploads:/app/uploads
+      # Botões persistem mesmo após rebuild
+      - ./backend/buttons.json:/app/buttons.json
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+    env_file:
+      - ./backend/.env
+    # node-pty precisa de acesso ao terminal do host
+    tty: true
+
+  frontend:
+    build: ./frontend
+    container_name: scriptflow-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
