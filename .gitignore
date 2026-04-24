@@ -5,7 +5,6 @@ npm-debug.log
 # Ambiente/Segurança (MUITO IMPORTANTE)
 # Nunca envies as tuas chaves SSH ou passwords para o GitLab
 .env
-backend/config/key_ssh (se guardares a chave aqui)
 
 # Ficheiros Temporários do Backend
 backend/uploads/*
