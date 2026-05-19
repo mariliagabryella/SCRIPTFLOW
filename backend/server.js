@@ -5,9 +5,13 @@ import { Server } from "socket.io";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import { fileURLToPath } from "url";
 import { runScript } from "./terminal.js";
 import dotenv from "dotenv";
 dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname  = path.dirname(__filename);
 
 // ─── Auth (cookie-based) ──────────────────────────────────────────────────────
 const COOKIE_NAME = "sf_session";
@@ -33,7 +37,6 @@ app.post("/api/login", (req, res) => {
   const expected = process.env.APP_PASSWORD;
   if (!expected) return res.status(500).json({ error: "APP_PASSWORD não definida." });
   if (password !== expected) return res.status(401).json({ error: "Senha incorreta." });
-  // Define cookie que dura 7 dias
   res.setHeader("Set-Cookie", `${COOKIE_NAME}=${password}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
   res.json({ ok: true });
 });
@@ -140,7 +143,7 @@ app.post("/api/upload", upload.single("file"), (req, res) => {
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  DOWNLOAD  (result files from outputs/)
+//  DOWNLOAD
 // ══════════════════════════════════════════════════════════════════════════════
 
 app.get("/api/download/:filename", (req, res) => {
@@ -150,13 +153,12 @@ app.get("/api/download/:filename", (req, res) => {
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  SOCKET.IO — real-time script execution
+//  SOCKET.IO
 // ══════════════════════════════════════════════════════════════════════════════
 
 io.on("connection", (socket) => {
   console.log("✔ Cliente conectado");
 
-  // ── HOME PAGE: run a button's script with uploaded file ────────────────────
   socket.on("run-script", ({ fileToken, originalName, buttonId, params, flags }) => {
     const button = loadButtons().find(b => b.id === buttonId);
     if (!button) {
@@ -179,11 +181,9 @@ io.on("connection", (socket) => {
       return;
     }
 
-    // Output file keeps the original filename so the download has a friendly name
     const ts         = Date.now();
     const ext        = path.extname(originalName || "resultado") || ".out";
     const baseName   = path.basename(originalName || "resultado", ext);
-    // Sanitize: remove chars unsafe for filenames
     const safeBase   = baseName.replace(/[^a-zA-Z0-9._-]/g, "_");
     const outputName = `${safeBase}_resultado_${ts}${ext}`;
     const outputFile = path.join(OUTPUTS_DIR, outputName);
@@ -222,7 +222,7 @@ io.on("connection", (socket) => {
             exitCode:     0,
             downloadUrl:  exists ? `/api/download/${outputName}` : null,
             outputName:   exists ? outputName : null,
-            originalName: originalName,   // ← sent back so frontend shows original name
+            originalName: originalName,
           });
         } else {
           socket.emit("output", `\r\n\x1b[31m✗ Terminou com erro (código ${exitCode})\x1b[0m\r\n`);
@@ -232,7 +232,6 @@ io.on("connection", (socket) => {
     );
   });
 
-  // ── ADMIN PAGE: test a script ──────────────────────────────────────────────
   socket.on("run-test", ({ filename, inputContent, params, flags }) => {
     const scriptPath = path.join(SCRIPTS_DIR, path.basename(filename));
     if (!fs.existsSync(scriptPath)) {
@@ -293,5 +292,14 @@ io.on("connection", (socket) => {
     );
   });
 });
+
+// ─── Serve Frontend (corrigido) ───────────────────────────────────────────────
+// ─── Serve Frontend (Express 5 compatible) ─────────────────────────────────────
+app.use(express.static(path.join(__dirname, "public")));
+
+app.use((req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
 
 server.listen(3001, () => console.log("🚀 Backend na porta 3001"));
