@@ -1,3 +1,4 @@
+import { SOCKET_URL } from "../config";
 import React, { useEffect, useRef, forwardRef, useImperativeHandle, useCallback } from "react";
 import { Terminal } from "xterm";
 import { FitAddon } from "xterm-addon-fit";
@@ -38,7 +39,7 @@ const TerminalComponent = forwardRef(({ onTestDone }, ref) => {
     if (initializedRef.current) return;
     initializedRef.current = true;
 
-    const socket = io("http://localhost:3001");
+    const socket = io(SOCKET_URL);
     socketRef.current = socket;
 
     const term = new Terminal({

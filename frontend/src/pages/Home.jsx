@@ -828,6 +828,7 @@ export default function Home() {
       const uploadedToken = await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", `${API_BASE}/upload`);
+        xhr.withCredentials = true;
         const authToken = sessionStorage.getItem("sf_token");
         if (authToken) xhr.setRequestHeader("x-auth-token", authToken);
         xhr.upload.onprogress = (e) => {
