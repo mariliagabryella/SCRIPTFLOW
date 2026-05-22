@@ -2,13 +2,10 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { io } from "socket.io-client";
 import { API_BASE_URL, SOCKET_URL, apiFetch } from "../config";
 
-// Alias local para não ter de mudar o resto do código
 const API_BASE = API_BASE_URL;
 
-// ── 5 steps ────────────────────────────────────────────────────────────────────
 const STEPS = ["Ficheiro", "Script", "Executar", "Resultado", "Download"];
 
-// ── ANSI stripping ────────────────────────────────────────────────────────────
 function stripAnsi(str) {
   return str.replace(/\x1b\[[0-9;]*[mGKHFJK]/g, "");
 }
@@ -429,7 +426,7 @@ function StepRunning({ lines, isRunning }) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  Step 3 – Result (só aparece quando há ERRO ou quando não há ficheiro de saída)
+//  Step 3 – Result
 // ═══════════════════════════════════════════════════════════════════════════════
 function StepResult({
   exitCode,
@@ -437,11 +434,18 @@ function StepResult({
   file,
   outputName,
   originalName,
+  outputLines,
   onContinue,
   onRunAnother,
   onReset,
 }) {
   const success = exitCode === 0;
+  const bodyRef = useRef(null);
+
+  useEffect(() => {
+    if (bodyRef.current)
+      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+  }, [outputLines]);
 
   return (
     <div className="result-card anim-step-in">
@@ -457,8 +461,47 @@ function StepResult({
           ? downloadUrl
             ? "Ficheiro gerado com sucesso. Clica em continuar para o descarregar."
             : "Script executado. Nenhum ficheiro de saída gerado."
-          : `O script terminou com código de erro ${exitCode}.`}
+          : `O script terminou com código de erro ${exitCode}. Consulta o output abaixo para perceber o que correu mal.`}
       </div>
+
+      {/* ── Output do terminal — só aparece quando há erro ── */}
+      {!success && outputLines && outputLines.length > 0 && (
+        <div style={{ width: "100%", marginTop: 16 }}>
+          <div className="output-wrap" style={{ maxHeight: 320 }}>
+            <div className="output-bar">
+              <div className="output-dots">
+                <div className="output-dot" style={{ background: "#ef4444" }} />
+                <div className="output-dot" style={{ background: "#fbbf24" }} />
+                <div className="output-dot" style={{ background: "#22c55e" }} />
+              </div>
+              <div className="output-title">output do script</div>
+              <span
+                style={{
+                  marginLeft: "auto",
+                  fontSize: 11,
+                  color: "#ef4444",
+                  fontFamily: "JetBrains Mono, monospace",
+                  padding: "2px 8px",
+                  borderRadius: 4,
+                  background: "rgba(239,68,68,0.12)",
+                  border: "1px solid rgba(239,68,68,0.25)",
+                }}
+              >
+                exit {exitCode}
+              </span>
+            </div>
+            <div
+              className="output-body"
+              ref={bodyRef}
+              style={{ maxHeight: 260, overflowY: "auto" }}
+            >
+              {outputLines.map((line, i) => (
+                <span key={i}>{stripAnsi(line)}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="result-actions">
         {success && downloadUrl && (
@@ -516,7 +559,6 @@ function StepDownload({
         gap: 0,
       }}
     >
-      {/* Big download card */}
       <div
         style={{
           width: "100%",
@@ -533,7 +575,6 @@ function StepDownload({
           margin: "0 auto",
         }}
       >
-        {/* Animated file icon */}
         <div
           style={{
             width: 80,
@@ -552,7 +593,6 @@ function StepDownload({
           {downloaded ? "✅" : fileIcon(friendlyName)}
         </div>
 
-        {/* Title */}
         <div style={{ textAlign: "center" }}>
           <div
             style={{
@@ -569,7 +609,6 @@ function StepDownload({
           </div>
         </div>
 
-        {/* File info box */}
         <div
           style={{
             width: "100%",
@@ -604,7 +643,6 @@ function StepDownload({
           </div>
         </div>
 
-        {/* Big download button */}
         <a
           href={`${SOCKET_URL}${downloadUrl}`}
           download={friendlyName}
@@ -648,7 +686,6 @@ function StepDownload({
           </button>
         </a>
 
-        {/* Divider */}
         <div
           style={{
             width: "100%",
@@ -657,7 +694,6 @@ function StepDownload({
           }}
         />
 
-        {/* Secondary actions */}
         <div
           style={{ display: "flex", gap: 10, width: "100%", flexWrap: "wrap" }}
         >
@@ -739,16 +775,10 @@ export default function Home() {
   const [outputName, setOutputName] = useState(null);
   const [originalName, setOriginalName] = useState(null);
 
-  // ── FIX: usar ref para garantir que o socket só é criado UMA vez ─────────────
-  // Em React StrictMode o useEffect corre 2 vezes → o socket era criado,
-  // o cleanup fazia disconnect(), e no 2.º ciclo o socketRef ficava morto.
-  // Agora usamos socketRef para guardar a instância e socketInit para garantir
-  // que só inicializamos uma vez.
   const socketRef = useRef(null);
   const socketInit = useRef(false);
 
   useEffect(() => {
-    // Buscar scripts disponíveis
     apiFetch(`${API_BASE}/buttons`)
       .then((r) => {
         if (!r.ok) throw new Error(r.status);
@@ -759,7 +789,6 @@ export default function Home() {
         console.error("[ScriptFlow] Erro ao carregar scripts:", err),
       );
 
-    // ── FIX: criar socket apenas uma vez ────────────────────────────────────
     if (socketInit.current) return;
     socketInit.current = true;
 
@@ -782,10 +811,6 @@ export default function Home() {
       setOutputLines((prev) => [...prev, data]);
     });
 
-    // ── FIX: avançar para Download (step 4) automaticamente quando há ficheiro ─
-    // Antes fazia sempre setStep(3) → ficava preso no Resultado.
-    // Agora: exitCode=0 + downloadUrl → vai direto para o step 4 (Download).
-    //        qualquer erro ou sem ficheiro → vai para step 3 (Resultado).
     socket.on(
       "script-done",
       ({
@@ -802,18 +827,13 @@ export default function Home() {
 
         setTimeout(() => {
           if (code === 0 && dlUrl) {
-            // Sucesso com ficheiro → ir direto para Download
             setStep(4);
           } else {
-            // Erro ou sem ficheiro de saída → mostrar Resultado
             setStep(3);
           }
         }, 1200);
       },
     );
-
-    // Nota: sem cleanup de disconnect aqui, porque o socket deve viver
-    // durante toda a sessão da app.
   }, []);
 
   const handleUpload = async () => {
@@ -824,7 +844,6 @@ export default function Home() {
       const form = new FormData();
       form.append("file", file);
 
-      // fetch nativo com progresso via XMLHttpRequest
       const uploadedToken = await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", `${API_BASE}/upload`);
@@ -871,7 +890,6 @@ export default function Home() {
   const handleRun = () => {
     if (!selected || !fileToken) return;
 
-    // ── FIX: verificar se o socket está ligado antes de emitir ──────────────
     if (!socketRef.current?.connected) {
       alert("Sem ligação ao servidor. Aguarda um momento e tenta novamente.");
       console.error("[ScriptFlow] Socket não está ligado.");
@@ -1104,6 +1122,7 @@ export default function Home() {
             outputName={outputName}
             originalName={originalName}
             file={file}
+            outputLines={outputLines}
             onContinue={() => setStep(4)}
             onRunAnother={handleRunAnother}
             onReset={handleReset}
